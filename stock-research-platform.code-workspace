@@ -15,9 +15,12 @@
 		"testing.coverageToolbarEnabled": true,
 		"cSpell.words": [
 			"agno",
+			"embedder",
+			"Embedder",
 			"groq",
 			"mantine",
 			"OPENROUTER",
+			"rerank",
 			"SARVAM",
 			"stockdb",
 			"stocksense",
@@ -25,7 +28,7 @@
 			"timeperiod",
 			"venv"
 		],
-		"editor.fontFamily": "'Monaspace Krypton NF', monospace",
+		"editor.fontFamily": "'Monaspace Argon NF', monospace",
 		"ruff.format.preview": true,
 		"ruff.organizeImports": true,
 		"mcp": {

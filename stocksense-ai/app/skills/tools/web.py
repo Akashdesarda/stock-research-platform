@@ -194,12 +194,13 @@ class WeightedWebSearchTool(Toolkit):
         Returns:
             str | list[WebSearch]: The search results in JSON format or a list of WebSearch objects.
         """
+        # NOTE - Caliber the weights carefully based on the requirements, performance and cost considerations.
         search_weights = {
-            self._search_ddgs: 0.20,
-            self._search_jina: 0.20,
-            self._search_tinyfish: 0.20,
-            self._search_tavily: 0.20,
-            self._search_firecrawl: 0.20,
+            self._search_ddgs: 0.30,
+            self._search_jina: 0.25,
+            self._search_tinyfish: 0.25,
+            self._search_tavily: 0.10,
+            self._search_firecrawl: 0.10,
         }
         searchers = random.choices(
             list(search_weights.keys()),
@@ -248,12 +249,13 @@ class WeightedWebSearchTool(Toolkit):
                     raise RetryAgentRun(
                         f"provided {domain} social media domain/url is not supported"
                     )
+        # NOTE - Caliber the weights carefully based on the requirements, performance and cost considerations.
         extract_weights = {
             self._extract_trafilatura: 0.20,
             self._extract_tinyfish: 0.20,
             self._extract_jina: 0.20,
-            self._extract_firecrawl: 0.20,
-            self._extract_tavily: 0.20,
+            self._extract_firecrawl: 0.10,
+            self._extract_tavily: 0.10,
         }
         batch = ExtractionBatch()
         for url in urls:

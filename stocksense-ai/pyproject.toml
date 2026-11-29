@@ -22,6 +22,14 @@ dependencies = [
     "headroom-ai[agno]>=0.34.0",
     "onnxruntime>=1.28.0",
     "fastapi[standard]>=0.141.1",
+    "qdrant-client>=1.20.0",
+    "pypdf>=7.0.0",
+    "ddgs>=9.16.1",
+    "trafilatura>=2.3.1",
+    "pymupdf>=2.1",
+    "rapidocr>=3.10.0",
+    "fastembed>=0.9.1",
+    "python-docx>=1.2.0",
 ]
 
 [dependency-groups]
@@ -29,6 +37,12 @@ dev = ["ipykernel>=7.2.0", "pytest>=9.0.3"]
 
 [tool.uv.sources]
 stocksense-core = { git = "https://github.com/Akashdesarda/stock-research-platform.git", subdirectory = "core" }
+
+[tool.pytest.ini_options]
+markers = [
+    "integration: live network / paid-API tests (excluded by default)",
+]
+addopts = "-m 'not integration'"
 
 [tool.pyrefly]
 project-includes = ["**/*.py*", "**/*.ipynb"]

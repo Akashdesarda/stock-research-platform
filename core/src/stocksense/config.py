@@ -40,9 +40,7 @@ def _get_local_data_directory() -> Path:
 
     if system == "windows":
         # Windows: Use AppData/Roaming
-        base_dir = Path(
-            os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")
-        )
+        base_dir = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
     elif system == "darwin":  # macOS
         # macOS: Use ~/Library/Application Support
         base_dir = Path.home() / "Library" / "Application Support"
@@ -151,6 +149,7 @@ class Common(BaseModel):
     postgres_url: str
     postgres_passwd: str
     sqlite_path: str
+    model_root_dir: str
 
 
 class AI(BaseModel):
@@ -160,18 +159,23 @@ class AI(BaseModel):
     GROQ_API_KEY: str
     OPENAI_API_KEY: str
     ANTHROPIC_API_KEY: str
-    OLLAMA_API_KEY: str
     GOOGLE_API_KEY: str
     OPENROUTER_API_KEY: str
+    NVIDIA_API_KEY: str
     INCEPTION_API_KEY: str
     SARVAM_API_KEY: str
     ICA_API_KEY: str
+    JINA_API_KEY: str
+    TINYFISH_API_KEY: str
+    FIRECRAWL_API_KEY: str
+    TAVILY_API_KEY: str
     text_to_sql_model: str
     strategy_selector_model: str
     company_summary_model: str
     dataset_description_model: str
     session_title_model: str
     dataset_resolver_model: str
+    embedder_model: str
 
 
 # Model for the 'App' section

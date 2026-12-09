@@ -86,6 +86,26 @@ class YFStockData:
 
         return self._ticker_data
 
+    def get_ticker_analyst_price_targets(self) -> pl.DataFrame:
+        yf = _require_yfinance()
+        handler = self.ticker_handler
+        if isinstance(handler, yf.Ticker):
+            self._ticker_data[self._ticker_without_exchange] = (
+                handler.get_analyst_price_targets()
+            )
+        else:
+            for ex_tick, tick in zip(
+                self.yahoo_aware_ticker, self._ticker_without_exchange
+            ):
+                self._ticker_data[tick] = handler.tickers[
+                    ex_tick
+                ].get_analyst_price_targets()
+
+        # return self._ticker_data
+        return pl.DataFrame([
+            {"ticker": ticker, **values} for ticker, values in self._ticker_data.items()
+        ])
+
     def get_ticker_dividends(
         self, period: DataPeriod | str = "5y"
     ) -> dict[str, pl.DataFrame]:
@@ -180,23 +200,6 @@ class YFStockData:
                     .get_income_stmt(pretty=True, freq=period)
                     .reset_index()
                 ).rename(lambda col: col[:10])
-
-        return self._ticker_data
-
-    def get_ticker_analyst_price_targets(self) -> dict[str, dict]:
-        yf = _require_yfinance()
-        handler = self.ticker_handler
-        if isinstance(handler, yf.Ticker):
-            self._ticker_data[self._ticker_without_exchange] = (
-                handler.get_analyst_price_targets()
-            )
-        else:
-            for ex_tick, tick in zip(
-                self.yahoo_aware_ticker, self._ticker_without_exchange
-            ):
-                self._ticker_data[tick] = handler.tickers[
-                    ex_tick
-                ].get_analyst_price_targets()
 
         return self._ticker_data
 

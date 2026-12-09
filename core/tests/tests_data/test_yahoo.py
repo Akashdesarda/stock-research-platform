@@ -116,3 +116,128 @@ def test_nse_tickers_date_range(nse_tickers_data: YFStockData):
         assert data[ticker].select(pl.col("date").max()).item().date() == ed, (
             "max date not correct"
         )
+
+
+# SECTION - Dividends
+def test_nse_ticker_dividends(nse_tickers, nse_ticker_data):
+    data = nse_ticker_data.get_ticker_dividends()
+    assert isinstance(data, dict)
+    assert data, "dividends dict is empty"
+    assert nse_tickers[0] in data
+    df = data[nse_tickers[0]]
+    assert isinstance(df, pl.DataFrame)
+    assert not df.is_empty(), "dividends DataFrame is empty"
+
+
+def test_nse_tickers_dividends(nse_tickers_data):
+    data = nse_tickers_data.get_ticker_dividends()
+    assert isinstance(data, dict)
+    assert data, "dividends dict is empty"
+    for ticker in data:
+        df = data[ticker]
+        assert isinstance(df, pl.DataFrame)
+        assert not df.is_empty(), f"dividends DataFrame for {ticker} is empty"
+
+
+# SECTION - Balance Sheet
+def test_nse_ticker_balance_sheet(nse_tickers, nse_ticker_data):
+    data = nse_ticker_data.get_ticker_balance_sheet()
+    assert isinstance(data, dict)
+    assert data, "balance sheet dict is empty"
+    assert nse_tickers[0] in data
+    df = data[nse_tickers[0]]
+    assert isinstance(df, pl.DataFrame)
+    assert not df.is_empty(), "balance sheet DataFrame is empty"
+
+
+def test_nse_tickers_balance_sheet(nse_tickers_data):
+    data = nse_tickers_data.get_ticker_balance_sheet()
+    assert isinstance(data, dict)
+    assert data, "balance sheet dict is empty"
+    for ticker in data:
+        df = data[ticker]
+        assert isinstance(df, pl.DataFrame)
+        assert not df.is_empty(), f"balance sheet DataFrame for {ticker} is empty"
+
+
+# SECTION - Cashflow
+def test_nse_ticker_cashflow(nse_tickers, nse_ticker_data):
+    data = nse_ticker_data.get_ticker_get_cashflow()
+    assert isinstance(data, dict)
+    assert data, "cashflow dict is empty"
+    assert nse_tickers[0] in data
+    df = data[nse_tickers[0]]
+    assert isinstance(df, pl.DataFrame)
+    assert not df.is_empty(), "cashflow DataFrame is empty"
+
+
+def test_nse_tickers_cashflow(nse_tickers_data):
+    data = nse_tickers_data.get_ticker_get_cashflow()
+    assert isinstance(data, dict)
+    assert data, "cashflow dict is empty"
+    for ticker in data:
+        df = data[ticker]
+        assert isinstance(df, pl.DataFrame)
+        assert not df.is_empty(), f"cashflow DataFrame for {ticker} is empty"
+
+
+# SECTION - Financials
+def test_nse_ticker_financials(nse_tickers, nse_ticker_data):
+    data = nse_ticker_data.get_ticker_get_financials()
+    assert isinstance(data, dict)
+    assert data, "financials dict is empty"
+    assert nse_tickers[0] in data
+    df = data[nse_tickers[0]]
+    assert isinstance(df, pl.DataFrame)
+    assert not df.is_empty(), "financials DataFrame is empty"
+
+
+def test_nse_tickers_financials(nse_tickers_data):
+    data = nse_tickers_data.get_ticker_get_financials()
+    assert isinstance(data, dict)
+    assert data, "financials dict is empty"
+    for ticker in data:
+        df = data[ticker]
+        assert isinstance(df, pl.DataFrame)
+        assert not df.is_empty(), f"financials DataFrame for {ticker} is empty"
+
+
+# SECTION - Income Statement
+def test_nse_ticker_income_stmt(nse_tickers, nse_ticker_data):
+    data = nse_ticker_data.get_ticker_get_income_stmt()
+    assert isinstance(data, dict)
+    assert data, "income statement dict is empty"
+    assert nse_tickers[0] in data
+    df = data[nse_tickers[0]]
+    assert isinstance(df, pl.DataFrame)
+    assert not df.is_empty(), "income statement DataFrame is empty"
+
+
+def test_nse_tickers_income_stmt(nse_tickers_data):
+    data = nse_tickers_data.get_ticker_get_income_stmt()
+    assert isinstance(data, dict)
+    assert data, "income statement dict is empty"
+    for ticker in data:
+        df = data[ticker]
+        assert isinstance(df, pl.DataFrame)
+        assert not df.is_empty(), f"income statement DataFrame for {ticker} is empty"
+
+
+# SECTION - Analyst Price Targets
+
+
+def test_nse_ticker_analyst_price_targets(nse_tickers, nse_ticker_data):
+    data = nse_ticker_data.get_ticker_analyst_price_targets()
+    assert isinstance(data, pl.DataFrame)
+    assert not data.is_empty(), "analyst price targets DataFrame is empty"
+    assert "ticker" in data.columns
+    assert nse_tickers[0] in data["ticker"].to_list()
+
+
+def test_nse_tickers_analyst_price_targets(nse_tickers_data):
+    data = nse_tickers_data.get_ticker_analyst_price_targets()
+    assert isinstance(data, pl.DataFrame)
+    assert not data.is_empty(), "analyst price targets DataFrame is empty"
+    assert "ticker" in data.columns
+    for ticker in nse_tickers_data._ticker_without_exchange:
+        assert ticker in data["ticker"].to_list()

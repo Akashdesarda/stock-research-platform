@@ -18,7 +18,10 @@
 			"embedder",
 			"Embedder",
 			"groq",
+			"Groq",
+			"LANGSEARCH",
 			"mantine",
+			"OHLCV",
 			"OPENROUTER",
 			"rerank",
 			"SARVAM",
@@ -32,17 +35,8 @@
 		"ruff.format.preview": true,
 		"ruff.organizeImports": true,
 		"mcp": {
-			"servers": {
-				"llama_index_docs": {
-					"url": "https://developers.llamaindex.ai/mcp",
-					"type": "http"
-				},
-				"agno": {
-					"url": "https://docs.agno.com/mcp",
-					"type": "http"
-				}
-			},
-			"inputs": []
+			"inputs": [],
+			"servers": {}
 		},
 		"terminal.integrated.fontFamily": "'Monaspace Krypton NF', monospace",
 		"terminal.integrated.fontLigatures.enabled": true

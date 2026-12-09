@@ -163,6 +163,7 @@ class AI(BaseModel):
     INCEPTION_API_KEY: str
     SARVAM_API_KEY: str
     ICA_API_KEY: str
+    META_API_KEY: str
     JINA_API_KEY: str
     TINYFISH_API_KEY: str
     FIRECRAWL_API_KEY: str

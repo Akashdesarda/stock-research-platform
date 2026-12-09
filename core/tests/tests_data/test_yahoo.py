@@ -77,18 +77,18 @@ def test_nse_ticker_info(nse_tickers, nse_ticker_data):
     info = nse_ticker_data.get_ticker_info()
 
     assert isinstance(info, dict)
-    assert "marketCap" in info[nse_tickers[0]].keys()
-    assert "exchange" in info[nse_tickers[0]].keys()
-    assert "fiftyTwoWeekHigh" in info[nse_tickers[0]].keys()
+    assert "marketCap" in info[nse_tickers[0]]
+    assert "exchange" in info[nse_tickers[0]]
+    assert "fiftyTwoWeekHigh" in info[nse_tickers[0]]
 
 
 def test_nse_tickers_info(nse_tickers_data):
     info = nse_tickers_data.get_ticker_info()
     for ticker in info:
         assert isinstance(info[ticker], dict)
-        assert "marketCap" in info[ticker].keys()
-        assert "exchange" in info[ticker].keys()
-        assert "fiftyTwoWeekHigh" in info[ticker].keys()
+        assert "marketCap" in info[ticker]
+        assert "exchange" in info[ticker]
+        assert "fiftyTwoWeekHigh" in info[ticker]
 
 
 def test_nse_ticker_date_range(nse_tickers: list[str], nse_ticker_data: YFStockData):

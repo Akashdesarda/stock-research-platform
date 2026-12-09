@@ -127,6 +127,8 @@ def test_nse_ticker_dividends(nse_tickers, nse_ticker_data):
     df = data[nse_tickers[0]]
     assert isinstance(df, pl.DataFrame)
     assert not df.is_empty(), "dividends DataFrame is empty"
+    assert "Date" in df.columns, "dividends DataFrame missing 'Date' column"
+    assert "Dividends" in df.columns, "dividends DataFrame missing 'Dividends' column"
 
 
 def test_nse_tickers_dividends(nse_tickers_data):
@@ -137,6 +139,12 @@ def test_nse_tickers_dividends(nse_tickers_data):
         df = data[ticker]
         assert isinstance(df, pl.DataFrame)
         assert not df.is_empty(), f"dividends DataFrame for {ticker} is empty"
+        assert "Date" in df.columns, (
+            f"dividends DataFrame for {ticker} missing 'Date' column"
+        )
+        assert "Dividends" in df.columns, (
+            f"dividends DataFrame for {ticker} missing 'Dividends' column"
+        )
 
 
 # SECTION - Balance Sheet
@@ -148,6 +156,7 @@ def test_nse_ticker_balance_sheet(nse_tickers, nse_ticker_data):
     df = data[nse_tickers[0]]
     assert isinstance(df, pl.DataFrame)
     assert not df.is_empty(), "balance sheet DataFrame is empty"
+    assert len(df.columns) > 0, "balance sheet DataFrame has no columns"
 
 
 def test_nse_tickers_balance_sheet(nse_tickers_data):
@@ -158,6 +167,9 @@ def test_nse_tickers_balance_sheet(nse_tickers_data):
         df = data[ticker]
         assert isinstance(df, pl.DataFrame)
         assert not df.is_empty(), f"balance sheet DataFrame for {ticker} is empty"
+        assert len(df.columns) > 0, (
+            f"balance sheet DataFrame for {ticker} has no columns"
+        )
 
 
 # SECTION - Cashflow
@@ -169,6 +181,7 @@ def test_nse_ticker_cashflow(nse_tickers, nse_ticker_data):
     df = data[nse_tickers[0]]
     assert isinstance(df, pl.DataFrame)
     assert not df.is_empty(), "cashflow DataFrame is empty"
+    assert len(df.columns) > 0, "cashflow DataFrame has no columns"
 
 
 def test_nse_tickers_cashflow(nse_tickers_data):
@@ -179,6 +192,7 @@ def test_nse_tickers_cashflow(nse_tickers_data):
         df = data[ticker]
         assert isinstance(df, pl.DataFrame)
         assert not df.is_empty(), f"cashflow DataFrame for {ticker} is empty"
+        assert len(df.columns) > 0, f"cashflow DataFrame for {ticker} has no columns"
 
 
 # SECTION - Financials
@@ -190,6 +204,7 @@ def test_nse_ticker_financials(nse_tickers, nse_ticker_data):
     df = data[nse_tickers[0]]
     assert isinstance(df, pl.DataFrame)
     assert not df.is_empty(), "financials DataFrame is empty"
+    assert len(df.columns) > 0, "financials DataFrame has no columns"
 
 
 def test_nse_tickers_financials(nse_tickers_data):
@@ -200,6 +215,7 @@ def test_nse_tickers_financials(nse_tickers_data):
         df = data[ticker]
         assert isinstance(df, pl.DataFrame)
         assert not df.is_empty(), f"financials DataFrame for {ticker} is empty"
+        assert len(df.columns) > 0, f"financials DataFrame for {ticker} has no columns"
 
 
 # SECTION - Income Statement
@@ -211,6 +227,7 @@ def test_nse_ticker_income_stmt(nse_tickers, nse_ticker_data):
     df = data[nse_tickers[0]]
     assert isinstance(df, pl.DataFrame)
     assert not df.is_empty(), "income statement DataFrame is empty"
+    assert len(df.columns) > 0, "income statement DataFrame has no columns"
 
 
 def test_nse_tickers_income_stmt(nse_tickers_data):
@@ -221,6 +238,9 @@ def test_nse_tickers_income_stmt(nse_tickers_data):
         df = data[ticker]
         assert isinstance(df, pl.DataFrame)
         assert not df.is_empty(), f"income statement DataFrame for {ticker} is empty"
+        assert len(df.columns) > 0, (
+            f"income statement DataFrame for {ticker} has no columns"
+        )
 
 
 # SECTION - Analyst Price Targets
@@ -231,6 +251,9 @@ def test_nse_ticker_analyst_price_targets(nse_tickers, nse_ticker_data):
     assert isinstance(data, pl.DataFrame)
     assert not data.is_empty(), "analyst price targets DataFrame is empty"
     assert "ticker" in data.columns
+    assert "mean" in data.columns, (
+        "analyst price targets missing 'targetMeanPrice' column"
+    )
     assert nse_tickers[0] in data["ticker"].to_list()
 
 
@@ -241,3 +264,6 @@ def test_nse_tickers_analyst_price_targets(nse_tickers_data):
     assert "ticker" in data.columns
     for ticker in nse_tickers_data._ticker_without_exchange:
         assert ticker in data["ticker"].to_list()
+    assert "mean" in data.columns, (
+        "analyst price targets missing 'targetMeanPrice' column"
+    )

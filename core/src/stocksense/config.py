@@ -146,8 +146,6 @@ def ensure_config_env(config_path: str | Path | None = None) -> Path:
 # Model for the 'common' section
 class Common(BaseModel):
     base_url: str
-    postgres_url: str
-    postgres_passwd: str
     sqlite_path: str
     model_root_dir: str
 
@@ -169,9 +167,11 @@ class AI(BaseModel):
     TINYFISH_API_KEY: str
     FIRECRAWL_API_KEY: str
     TAVILY_API_KEY: str
+    LANGSEARCH_API_KEY: str
     text_to_sql_model: str
+    company_research_leader_model: str
+    company_research_member_model: str
     strategy_selector_model: str
-    company_summary_model: str
     dataset_description_model: str
     session_title_model: str
     dataset_resolver_model: str
@@ -221,7 +221,7 @@ class Settings(BaseSettings):
 
         _file = self.model_config.get("toml_file")
         with open(_file, "w") as f:
-            toml.dump(self.model_dump(), f)
+            toml.dump(self.model_dump(mode="json"), f)
 
     def get_model_api_keys(self, model_name: str) -> str:
         return getattr(

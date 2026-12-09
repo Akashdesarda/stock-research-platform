@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 import polars as pl
 import pytest
@@ -162,3 +162,105 @@ def test_get_stock_quote_in_index(nse: NSEAccessor):
 
     assert df.schema["lastPrice"].is_numeric()
     assert df.filter(pl.col("symbol") == "RELIANCE").height == 1
+
+
+# SECTION - allIndices fetch (session + cache)
+# These pin the owned HTTP path so we do not regress to jugaad's
+# Response.json() with no empty-body handling.
+
+
+class _FakeResponse:
+    def __init__(self, payload, *, content=None, status_error=None):
+        self._payload = payload
+        self.content = content if content is not None else b'{"data":[]}'
+        self._status_error = status_error
+
+    def raise_for_status(self):
+        if self._status_error:
+            raise self._status_error
+
+    def json(self):
+        if isinstance(self._payload, Exception):
+            raise self._payload
+        return self._payload
+
+
+class _FakeHttp:
+    def __init__(self, response):
+        self._response = response
+        self.last_url = None
+        self.last_params = None
+
+    def get(self, url, params=None, headers=None):
+        self.last_url = url
+        self.last_params = params
+        return self._response
+
+
+@pytest.fixture
+def restore_nse_accessor_state():
+    previous_client = NSEAccessor._client
+    previous_http = NSEAccessor._http_session
+    previous_cache = NSEAccessor._all_indices_cache
+    NSEAccessor._client = None
+    NSEAccessor._http_session = None
+    NSEAccessor._all_indices_cache = None
+    yield
+    NSEAccessor._client = previous_client
+    NSEAccessor._http_session = previous_http
+    NSEAccessor._all_indices_cache = previous_cache
+
+
+def test_get_index_list_reads_index_symbol_from_session(
+    monkeypatch, restore_nse_accessor_state
+):
+    fake = _FakeHttp(
+        _FakeResponse(
+            {
+                "data": [
+                    {"indexSymbol": "NIFTY 50"},
+                    {"index": "NIFTY BANK"},
+                ]
+            },
+            content=b'{"data":[]}',
+        )
+    )
+    monkeypatch.setattr(NSEAccessor, "_http", classmethod(lambda cls: fake))
+
+    assert NSEAccessor.get_index_list() == ["NIFTY 50", "NIFTY BANK"]
+    assert fake.last_url.endswith("/allIndices")
+
+
+def test_get_index_list_uses_fresh_cache(monkeypatch, restore_nse_accessor_state):
+    NSEAccessor._all_indices_cache = (
+        datetime.now(timezone.utc),
+        [{"indexSymbol": "NIFTY IT"}],
+    )
+
+    def fail_fetch(cls, path, params=None):
+        raise AssertionError("should not hit NSE while cache is fresh")
+
+    monkeypatch.setattr(NSEAccessor, "_nse_get_retry", classmethod(fail_fetch))
+    assert NSEAccessor.get_index_list() == ["NIFTY IT"]
+
+
+def test_get_index_list_falls_back_to_stale_cache(
+    monkeypatch, restore_nse_accessor_state
+):
+    stale_at = datetime.now(timezone.utc) - timedelta(days=2)
+    NSEAccessor._all_indices_cache = (stale_at, [{"indexSymbol": "NIFTY 50"}])
+
+    def fail_fetch(cls, path, params=None):
+        raise ValueError("NSE allIndices returned an empty body")
+
+    monkeypatch.setattr(NSEAccessor, "_nse_get_retry", classmethod(fail_fetch))
+    assert NSEAccessor.get_index_list() == ["NIFTY 50"]
+
+
+def test_get_index_list_raises_without_cache(monkeypatch, restore_nse_accessor_state):
+    def fail_fetch(cls, path, params=None):
+        raise ValueError("NSE allIndices returned an empty body")
+
+    monkeypatch.setattr(NSEAccessor, "_nse_get_retry", classmethod(fail_fetch))
+    with pytest.raises(ValueError, match="empty body"):
+        NSEAccessor.get_index_list()

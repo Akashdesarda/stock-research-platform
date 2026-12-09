@@ -1,7 +1,7 @@
 import logging
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import polars as pl
 
@@ -19,9 +19,9 @@ def _require_yfinance():
     except ModuleNotFoundError as e:
         raise ImportError(
             "YFStockData requires optional dependency 'yfinance'. Install the 'data' extra, e.g.\n"
-            '  pip install "Stocksense-Core[data]"\n'
+            '  pip install "stocksense-core[data]"\n'
             "or (uv)\n"
-            '  uv add "Stocksense-Core[data]"'
+            '  uv add "stocksense-core[data]"'
         ) from e
     return yf
 
@@ -76,15 +76,134 @@ class YFStockData:
     def get_ticker_info(self) -> dict[str, dict]:
         yf = _require_yfinance()
         handler = self.ticker_handler
+        result: dict[str, dict] = {}
         if isinstance(handler, yf.Ticker):
-            self._ticker_data[self._ticker_without_exchange] = handler.get_info()
+            result[self._ticker_without_exchange] = handler.get_info()
         else:
             for ex_tick, tick in zip(
                 self.yahoo_aware_ticker, self._ticker_without_exchange
             ):
-                self._ticker_data[tick] = handler.tickers[ex_tick].get_info()
+                result[tick] = handler.tickers[ex_tick].get_info()
 
-        return self._ticker_data
+        return result
+
+    def get_ticker_analyst_price_targets(self) -> pl.DataFrame:
+        yf = _require_yfinance()
+        handler = self.ticker_handler
+        result: dict[str, dict] = {}
+        if isinstance(handler, yf.Ticker):
+            result[self._ticker_without_exchange] = handler.get_analyst_price_targets()
+        else:
+            for ex_tick, tick in zip(
+                self.yahoo_aware_ticker, self._ticker_without_exchange
+            ):
+                result[tick] = handler.tickers[ex_tick].get_analyst_price_targets()
+
+        return pl.DataFrame([
+            {"ticker": ticker, **values} for ticker, values in result.items()
+        ])
+
+    def get_ticker_dividends(
+        self, period: DataPeriod | str = "5y"
+    ) -> dict[str, pl.DataFrame]:
+        yf = _require_yfinance()
+        handler = self.ticker_handler
+        result: dict[str, pl.DataFrame] = {}
+        if isinstance(handler, yf.Ticker):
+            result[self._ticker_without_exchange] = pl.from_pandas(
+                handler.get_dividends(period=period).reset_index()
+            )
+        else:
+            for ex_tick, tick in zip(
+                self.yahoo_aware_ticker, self._ticker_without_exchange
+            ):
+                result[tick] = pl.from_pandas(
+                    handler.tickers[ex_tick].get_dividends(period=period).reset_index()
+                )
+
+        return result
+
+    def get_ticker_balance_sheet(
+        self, period: Literal["yearly", "quarterly"] = "quarterly"
+    ) -> dict[str, pl.DataFrame]:
+        yf = _require_yfinance()
+        handler = self.ticker_handler
+        result: dict[str, pl.DataFrame] = {}
+        if isinstance(handler, yf.Ticker):
+            result[self._ticker_without_exchange] = pl.from_pandas(
+                handler.get_balance_sheet(pretty=True, freq=period).reset_index()
+            ).rename(lambda col: col[:10])
+        else:
+            for ex_tick, tick in zip(
+                self.yahoo_aware_ticker, self._ticker_without_exchange
+            ):
+                result[tick] = pl.from_pandas(
+                    handler
+                    .tickers[ex_tick]
+                    .get_balance_sheet(pretty=True, freq=period)
+                    .reset_index()
+                ).rename(lambda col: col[:10])
+
+        return result
+
+    def get_ticker_get_cashflow(self) -> dict[str, pl.DataFrame]:
+        yf = _require_yfinance()
+        handler = self.ticker_handler
+        result: dict[str, pl.DataFrame] = {}
+        if isinstance(handler, yf.Ticker):
+            result[self._ticker_without_exchange] = pl.from_pandas(
+                handler.get_cashflow(pretty=True).reset_index()
+            ).rename(lambda col: col[:10])
+        else:
+            for ex_tick, tick in zip(
+                self.yahoo_aware_ticker, self._ticker_without_exchange
+            ):
+                result[tick] = pl.from_pandas(
+                    handler.tickers[ex_tick].get_cashflow(pretty=True).reset_index()
+                ).rename(lambda col: col[:10])
+
+        return result
+
+    def get_ticker_get_financials(self) -> dict[str, pl.DataFrame]:
+        yf = _require_yfinance()
+        handler = self.ticker_handler
+        result: dict[str, pl.DataFrame] = {}
+        if isinstance(handler, yf.Ticker):
+            result[self._ticker_without_exchange] = pl.from_pandas(
+                handler.get_financials(pretty=True).reset_index()
+            ).rename(lambda col: col[:10])
+        else:
+            for ex_tick, tick in zip(
+                self.yahoo_aware_ticker, self._ticker_without_exchange
+            ):
+                result[tick] = pl.from_pandas(
+                    handler.tickers[ex_tick].get_financials(pretty=True).reset_index()
+                ).rename(lambda col: col[:10])
+
+        return result
+
+    def get_ticker_get_income_stmt(
+        self, period: Literal["yearly", "quarterly"] = "yearly"
+    ) -> dict[str, pl.DataFrame]:
+        yf = _require_yfinance()
+        handler = self.ticker_handler
+        result: dict[str, pl.DataFrame] = {}
+        if isinstance(handler, yf.Ticker):
+            result[self._ticker_without_exchange] = pl.from_pandas(
+                handler.get_income_stmt(pretty=True, freq=period).reset_index()
+            ).rename(lambda col: col[:10])
+        else:
+            for ex_tick, tick in zip(
+                self.yahoo_aware_ticker, self._ticker_without_exchange
+            ):
+                result[tick] = pl.from_pandas(
+                    handler
+                    .tickers[ex_tick]
+                    .get_income_stmt(pretty=True, freq=period)
+                    .reset_index()
+                ).rename(lambda col: col[:10])
+
+        return result
 
     def get_ticker_history(
         self,
@@ -96,8 +215,9 @@ class YFStockData:
         # If explicit date bounds are provided, period must be disabled for yfinance.
         period = None if start and end else period.value
         handler = self.ticker_handler
+        result: dict[str, pl.DataFrame] = {}
         if isinstance(self.ticker, str):
-            result = self._history_with_repair_fallback(
+            history_result = self._history_with_repair_fallback(
                 handler,
                 period=period,
                 interval=interval.value,
@@ -110,12 +230,12 @@ class YFStockData:
                 # progress=False,
                 # group_by="ticker",
             )
-            self._ticker_data[self._ticker_without_exchange] = (
-                self._transform_history_result(result)
+            result[self._ticker_without_exchange] = self._transform_history_result(
+                history_result
             )
 
         else:
-            result = self._history_with_repair_fallback(
+            history_result = self._history_with_repair_fallback(
                 handler,
                 period=period,
                 interval=interval.value,
@@ -130,11 +250,9 @@ class YFStockData:
             for ex_tick, tick in zip(
                 self.yahoo_aware_ticker, self._ticker_without_exchange
             ):
-                self._ticker_data[tick] = self._transform_history_result(
-                    result[ex_tick]
-                )
+                result[tick] = self._transform_history_result(history_result[ex_tick])
 
-        return self._ticker_data
+        return result
 
     # TODO - add methods supporting all other api functionality provided by YFinance
 

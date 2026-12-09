@@ -1,6 +1,6 @@
 [project]
-name = "Stocksense-Core"
-version = "0.13.0"
+name = "stocksense-core"
+version = "0.15.1"
 description = "Add your description here"
 readme = "README.md"
 authors = [{ name = "Akash Desarda", email = "desardaakash@gmail.com" }]

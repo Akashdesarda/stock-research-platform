@@ -22,7 +22,7 @@ STATIC_DIR = Path(__file__).parent / "static"  # points to stockdb/static
 app = FastAPI(
     debug=True,
     title="StockDB API",
-    version="1.5.6",
+    version="1.6.0",
     docs_url=None,
     redoc_url=None,
 )

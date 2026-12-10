@@ -1,10 +1,12 @@
+from collections.abc import AsyncGenerator
 from datetime import date
-from typing import AsyncGenerator
 
 import polars as pl
 import pytest
 import pytest_asyncio
-from httpx import ASGITransport, AsyncClient
+from api.models import TickerInfoSection
+from api.routers.per_security import _dataframe_records, _group_ticker_info
+from httpx2 import ASGITransport, AsyncClient
 from main import app
 from stocksense.config import get_settings
 from stocksense.data import StockDataDB
@@ -25,6 +27,182 @@ async def async_client() -> AsyncGenerator[AsyncClient, None]:
         transport=ASGITransport(app=app), base_url="http://test"
     ) as ac:
         yield ac
+
+
+@pytest.mark.parametrize("sections", [None, [TickerInfoSection.full]])
+def test_full_info_preserves_all_fields(sections):
+    info = {
+        "symbol": "TCS.NS",
+        "longName": "Tata Consultancy Services",
+        "financialCurrency": "INR",
+        "totalCash": 0,
+        "totalDebt": None,
+        "companyOfficers": [{"name": "Officer"}],
+        "newYahooField": [1, None],
+        "other": {"nested": True},
+    }
+
+    result = _group_ticker_info(info, sections)
+
+    assert result["profile"] == {"longName": "Tata Consultancy Services"}
+    assert result["leadership"] == {"companyOfficers": [{"name": "Officer"}]}
+    assert result["financial_strength"] == {
+        "financialCurrency": "INR",
+        "totalCash": 0,
+        "totalDebt": None,
+    }
+    assert result["other"] == {"newYahooField": [1, None], "other": {"nested": True}}
+    recovered = {"symbol": result["symbol"]}
+    for section, fields in result.items():
+        if section != "symbol":
+            recovered.update(fields)
+    assert recovered == info
+
+
+def test_selected_info_sections():
+    info = {
+        "symbol": "TCS.NS",
+        "longName": "Tata Consultancy Services",
+        "financialCurrency": "INR",
+        "totalRevenue": 1000,
+        "totalCash": 0,
+        "totalDebt": None,
+        "newYahooField": "not selected",
+    }
+
+    result = _group_ticker_info(
+        info,
+        [
+            TickerInfoSection.profile,
+            TickerInfoSection.profitability,
+            TickerInfoSection.financial_strength,
+        ],
+    )
+
+    assert result == {
+        "symbol": "TCS.NS",
+        "profile": {"longName": "Tata Consultancy Services"},
+        "profitability": {"financialCurrency": "INR", "totalRevenue": 1000},
+        "financial_strength": {
+            "financialCurrency": "INR",
+            "totalCash": 0,
+            "totalDebt": None,
+        },
+    }
+
+
+def test_info_other_and_missing_fields():
+    info = {"symbol": "TCS.NS", "marketCap": 5000, "newYahooField": None}
+
+    assert _group_ticker_info(info, [TickerInfoSection.other]) == {
+        "symbol": "TCS.NS",
+        "other": {"newYahooField": None},
+    }
+    assert _group_ticker_info({}, [TickerInfoSection.market]) == {"market": {}}
+
+
+def test_financial_records_replace_nonfinite_values():
+    data = pl.DataFrame({
+        "date": [date(2024, 3, 31), date(2023, 3, 31)],
+        "value": [float("nan"), float("inf")],
+    })
+
+    assert _dataframe_records(data) == [
+        {"date": date(2024, 3, 31), "value": None},
+        {"date": date(2023, 3, 31), "value": None},
+    ]
+    assert _dataframe_records(pl.DataFrame()) == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("route", "params"),
+    [
+        ("info", {"sections": "unknown"}),
+        ("info", [("sections", "full"), ("sections", "profile")]),
+        ("dividends", {"period": "invalid"}),
+        ("balance-sheet", {"period": "invalid"}),
+        ("income-statement", {"period": "invalid"}),
+    ],
+)
+async def test_invalid_yahoo_query(async_client: AsyncClient, route, params):
+    response = await async_client.get(
+        f"/api/per-security/nse/tcs/{route}", params=params
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_live_yahoo_info(async_client: AsyncClient):
+    response = await async_client.get("/api/per-security/nasdaq/aapl/info")
+
+    assert response.status_code == 200
+    info = response.json()
+    assert info["symbol"] == "AAPL"
+    assert info["profile"]["longName"]
+    assert isinstance(info["other"], dict)
+
+    selected = await async_client.get(
+        "/api/per-security/nasdaq/aapl/info", params={"sections": "profile"}
+    )
+    assert selected.status_code == 200
+    assert selected.json()["symbol"] == "AAPL"
+    assert set(selected.json()) == {"symbol", "profile"}
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("route", "params", "expected_column"),
+    [
+        ("analyst-price-targets", {}, "ticker"),
+        ("dividends", {}, "Dividends"),
+        ("dividends", {"period": "1y"}, "Dividends"),
+        ("balance-sheet", {}, "index"),
+        ("balance-sheet", {"period": "yearly"}, "index"),
+        ("balance-sheet", {"period": "quarterly"}, "index"),
+        ("income-statement", {}, "index"),
+        ("income-statement", {"period": "yearly"}, "index"),
+        ("income-statement", {"period": "quarterly"}, "index"),
+        ("cash-flow", {}, "index"),
+    ],
+)
+async def test_live_yahoo_financial_records(
+    async_client: AsyncClient, route, params, expected_column
+):
+    response = await async_client.get(
+        f"/api/per-security/nasdaq/aapl/{route}", params=params
+    )
+
+    assert response.status_code == 200
+    records = response.json()
+    assert records
+    assert expected_column in records[0]
+    if route == "analyst-price-targets":
+        assert records[0]["ticker"] == "AAPL"
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+@pytest.mark.parametrize("route", ["balance-sheet", "income-statement"])
+async def test_live_yahoo_statement_period(async_client: AsyncClient, route):
+    yearly = await async_client.get(
+        f"/api/per-security/nasdaq/aapl/{route}", params={"period": "yearly"}
+    )
+    quarterly = await async_client.get(
+        f"/api/per-security/nasdaq/aapl/{route}", params={"period": "quarterly"}
+    )
+
+    assert yearly.status_code == quarterly.status_code == 200
+    yearly_dates = sorted(
+        date.fromisoformat(key) for key in yearly.json()[0] if key != "index"
+    )
+    quarterly_dates = sorted(
+        date.fromisoformat(key) for key in quarterly.json()[0] if key != "index"
+    )
+    assert 270 <= (yearly_dates[-1] - yearly_dates[-2]).days <= 400
+    assert 50 <= (quarterly_dates[-1] - quarterly_dates[-2]).days <= 130
 
 
 @pytest.mark.asyncio

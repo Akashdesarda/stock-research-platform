@@ -1,4 +1,4 @@
-FROM python:3.13-slim-bookworm
+FROM python:3.14-slim-bookworm
 
 RUN apt update -y && \
     apt --no-install-recommends -y install gcc g++ git && \

@@ -1,10 +1,10 @@
+from collections.abc import AsyncGenerator
 from datetime import date
-from typing import AsyncGenerator
 
 import polars as pl
 import pytest
 import pytest_asyncio
-from httpx import ASGITransport, AsyncClient
+from httpx2 import ASGITransport, AsyncClient
 from main import app
 from stocksense.config import get_settings
 
@@ -159,7 +159,8 @@ async def test_ticker_history_date_range(async_client: AsyncClient):
     assert set(tickers.to_series().to_list()) == {"TCS", "INFY"}
 
     dates = (
-        await result.group_by("ticker")
+        await result
+        .group_by("ticker")
         .agg(
             pl.len().alias("row_count"),
             pl.col("date").min().cast(pl.Datetime).cast(pl.Date).alias("min_date"),

@@ -113,7 +113,6 @@ app.include_router(per_security.router)
 app.include_router(bulk.router)
 app.include_router(ops.router)
 app.include_router(strategy.router)
-# app.include_router(agents.router) #REVIEW - Replacing Pydantic AI + FastAPI with Agno
 
 
 # Scalar interactive docs

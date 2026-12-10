@@ -6,7 +6,7 @@ import pytest
 import pytest_asyncio
 from api.models import LogicalPlan, StrategyApplication
 from api.routers import _apply_strategy, _logical_plan_to_lf
-from httpx import ASGITransport, AsyncClient
+from httpx2 import ASGITransport, AsyncClient
 from main import app
 from stocksense.config import get_settings
 from stocksense.strategy import TechnicalAnalysis

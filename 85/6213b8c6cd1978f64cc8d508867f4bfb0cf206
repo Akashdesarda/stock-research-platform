@@ -1,0 +1,14 @@
+core/src/stocksense/config.py
+  h_76e5c0fa39da61 166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "856213b8c6cd1978f64cc8d508867f4bfb0cf206",
+  "prompts": {},
+  "humans": {
+    "h_76e5c0fa39da61": {
+      "author": "Akash Desarda <desardaakash@gmail.com>"
+    }
+  }
+}

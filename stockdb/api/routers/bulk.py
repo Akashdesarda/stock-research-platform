@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime
 from typing import Any
 
@@ -18,6 +19,7 @@ from api.models import (
 )
 
 settings = get_settings()
+logger = logging.getLogger("stocksense")
 
 router = APIRouter(prefix="/api/bulk", tags=[APITags.bulk])
 
@@ -57,6 +59,9 @@ async def list_exchange_wise_indexes() -> dict[str, list[str] | None]:
         # NOTE - Some exchanges may not have index info implemented. So there won't be any accessor
         # property for those exchanges in `Exchange` class.
         except AttributeError:
+            all_exchanges[exch_name.value] = None
+        except Exception:
+            logger.exception(f"Failed to list indexes for exchange {exch_name.value}")
             all_exchanges[exch_name.value] = None
 
     return all_exchanges
@@ -99,7 +104,7 @@ async def ticker_history(input_body: BulkTickerHistoryInput) -> list[dict]:
             pl.col("date").is_between(input_body.start_date, input_body.end_date)
         )
     # 3. Period condition
-    elif input_body.period:
+    elif input_body.period is not None:
         query.append(
             pl.col("date")
             >= (

@@ -155,6 +155,36 @@ class ExchangeTickersInfo(BaseModel):
     info: dict
 
 
+class MarketDigest(BaseModel):
+    """Market context from stored closes, which may be stale or incompletely adjusted.
+
+    Adjustment and session completeness are unverified; returns are not verified
+    total returns. Stored observations may omit trading sessions.
+    """
+
+    stored_daily_observations: int = Field(
+        description="Number of stored daily observations used, at most 253"
+    )
+    price_return_21_sessions_percent: float | None = Field(
+        description="21-session close price change in percent; requires 22 closes"
+    )
+    price_return_252_sessions_percent: float | None = Field(
+        description="252-session close price change in percent; requires 253 closes"
+    )
+    distance_from_200_session_simple_moving_average_percent: float | None = Field(
+        description="Latest close relative to 200-session simple moving average in percent; requires 200 closes"
+    )
+    volatility_63_sessions_annualized_percent: float | None = Field(
+        description="Sample standard deviation of 63 daily returns, annualized using 252 sessions, in percent; requires 64 closes"
+    )
+    maximum_drawdown_252_sessions_percent: float | None = Field(
+        description="Worst peak-to-subsequent-trough close decline within 252 sessions, in percent; requires 252 closes"
+    )
+    current_drawdown_252_sessions_percent: float | None = Field(
+        description="Latest close relative to the highest close within 252 sessions, in percent; requires 252 closes"
+    )
+
+
 class TickerHistoryOutput(BaseModel):
     date: datetime | None = None
     ticker: str | None = None
@@ -550,7 +580,7 @@ class DataRegistrationInput(BaseModel):
         try:
             response = await client.run_agent(
                 agent_id="dataset-description",
-                message="generate based on provided context",
+                message="generate dataset name and description based on provided context",
                 dependencies={
                     "exchange": self.logical_plan.exchange.value,
                     "ticker_identifier": ", ".join(self.tags),

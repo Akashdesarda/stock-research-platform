@@ -5,7 +5,7 @@ import polars as pl
 import pytest
 import pytest_asyncio
 from api.models import DataRegistrationInput, LogicalPlan
-from httpx import ASGITransport, AsyncClient
+from httpx2 import ASGITransport, AsyncClient
 from main import app
 from stocksense.config import get_settings
 from stocksense.types import DataInterval, DataPeriod

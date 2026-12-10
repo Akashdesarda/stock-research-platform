@@ -22,7 +22,7 @@ STATIC_DIR = Path(__file__).parent / "static"  # points to stockdb/static
 app = FastAPI(
     debug=True,
     title="StockDB API",
-    version="1.5.6",
+    version="1.6.0",
     docs_url=None,
     redoc_url=None,
 )
@@ -113,7 +113,6 @@ app.include_router(per_security.router)
 app.include_router(bulk.router)
 app.include_router(ops.router)
 app.include_router(strategy.router)
-# app.include_router(agents.router) #REVIEW - Replacing Pydantic AI + FastAPI with Agno
 
 
 # Scalar interactive docs

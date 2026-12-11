@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 import polars as pl
-import talib
+from ._talib import talib
 
 from stocksense.strategy.ta import BaseAccessor
 

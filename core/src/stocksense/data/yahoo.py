@@ -211,9 +211,10 @@ class YFStockData:
         interval: DataInterval = DataInterval.ONE_DAY,
         start: date | None = None,
         end: date | None = None,
+        repair: bool = True,
     ) -> dict[str, pl.DataFrame]:
         # If explicit date bounds are provided, period must be disabled for yfinance.
-        period = None if start and end else period.value
+        period = None if start else (period.value if period else None)
         handler = self.ticker_handler
         result: dict[str, pl.DataFrame] = {}
         if isinstance(self.ticker, str):
@@ -225,6 +226,7 @@ class YFStockData:
                 # yfinance treats end as exclusive in some cases, so shift by +1 day.
                 end=end + timedelta(days=1) if end else None,
                 actions=False,
+                repair=repair,
                 raise_errors=True,
                 # NOTE - not present in single `Ticker` object
                 # progress=False,
@@ -244,20 +246,29 @@ class YFStockData:
                 end=end + timedelta(days=1) if end else None,
                 group_by="ticker",
                 actions=False,
+                repair=repair,
                 progress=False,
                 # raise_errors=True, # NOTE - currently not supported by `Tickers` object
             )
             for ex_tick, tick in zip(
                 self.yahoo_aware_ticker, self._ticker_without_exchange
             ):
-                result[tick] = self._transform_history_result(history_result[ex_tick])
+                try:
+                    result[tick] = self._transform_history_result(
+                        history_result[ex_tick]
+                    )
+                except KeyError:
+                    logger.warning(f"yfinance returned no data for {ex_tick}")
+                    result[tick] = pl.DataFrame()
 
         return result
 
     # TODO - add methods supporting all other api functionality provided by YFinance
 
     @staticmethod
-    def _history_with_repair_fallback(handler, **history_kwargs):
+    def _history_with_repair_fallback(handler, repair: bool = True, **history_kwargs):
+        if not repair:
+            return handler.history(**history_kwargs, repair=False)
         try:
             # Prefer repaired prices, but retry without repair for current upstream bug paths.
             result = handler.history(**history_kwargs, repair=True)

@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import polars as pl
 from api.models import StockExchange
@@ -61,11 +61,30 @@ def prepare_ticker_history_table(symbol: str, df: pl.DataFrame) -> pl.LazyFrame:
     )
 
 
+def _empty_history_frame() -> pl.LazyFrame:
+    return pl.LazyFrame(
+        schema={
+            "date": pl.Datetime("ns"),
+            "ticker": pl.String,
+            "company": pl.String,
+            "open": pl.Float32,
+            "high": pl.Float32,
+            "low": pl.Float32,
+            "close": pl.Float32,
+            "volume": pl.Int64,
+        }
+    )
+
+
 def download_specific_date_ticker_history(
     exchange: StockExchange, ticker: list[str], last_run_date: date
 ) -> pl.LazyFrame:
     today = date.today()
+    if isinstance(last_run_date, datetime):
+        last_run_date = last_run_date.date()
     start_date = last_run_date + timedelta(days=1)
+    if start_date > today:
+        return _empty_history_frame()
     logger.debug(f"downloading from {start_date} to {today}")
 
     yf = YFStockData(
@@ -73,7 +92,11 @@ def download_specific_date_ticker_history(
         exchange_market=getattr(StockExchangeYahooIdentifier, exchange.value),
     )
     result = yf.get_ticker_history(
-        start=start_date, end=today, interval=DataInterval.ONE_DAY
+        start=start_date,
+        end=today,
+        interval=DataInterval.ONE_DAY,
+        # repair is useless (and slow) on a short incremental window
+        repair=False,
     )
 
     return (
@@ -194,18 +217,25 @@ async def download_ticker_history(
             .to_list()
         )
         logger.debug(f"current tickers: \n{current_tickers}")
-        if use_max:
-            batched_data.append(
-                download_entire_ticker_history(exchange, current_tickers)
-            )
-        else:
-            batched_data.append(
-                download_specific_date_ticker_history(
-                    exchange,
-                    current_tickers,
-                    latest_date_df.select("date").item(0, 0),
+        try:
+            if use_max:
+                batched_data.append(
+                    download_entire_ticker_history(exchange, current_tickers)
                 )
-            )
+            else:
+                batched_data.append(
+                    download_specific_date_ticker_history(
+                        exchange,
+                        current_tickers,
+                        latest_date_df.select("date").item(0, 0),
+                    )
+                )
+        except Exception:
+            logger.exception(f"batch {batch} failed, skipping: {current_tickers}")
+
+    if not batched_data:
+        logger.warning("no data downloaded, nothing to merge")
+        return {}
 
     complete_ticker_history_data = pl.concat(batched_data, how="vertical_relaxed")
     logger.info("downloading complete of ticker history data")

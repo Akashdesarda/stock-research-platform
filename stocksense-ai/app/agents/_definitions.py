@@ -9,11 +9,10 @@ from app.skills.tools.sql import (
     verify_table_name,
 )
 from app.skills.tools.strategy import (
-    EXCHANGE_KEY,
-    TICKER_KEY,
     StockDBTools,
     StrategyDiscoveryTools,
 )
+from app.skills.tools.web import WeightedWebSearchTool
 from app.utils import async_sqlite_db, get_model
 from stocksense.config import get_settings
 
@@ -74,34 +73,6 @@ text_to_sql = Agent(
         verify_sql_query_returns_data,
     ],
     tool_call_limit=9,
-    debug_mode=True,
-)
-
-company_summary = Agent(
-    id="company-summary",
-    name="Company summary chat agent",
-    description=pm.get_prompt("company_summary", "description"),
-    db=async_sqlite_db,
-    model=get_model(
-        model_name=settings.ai.company_summary_model,
-        api_key=settings.get_model_api_keys(settings.ai.company_summary_model),
-        base_url=settings.get_model_base_url(settings.ai.company_summary_model),
-    ),
-    instructions=pm.get_prompt("company_summary", "instructions"),
-    expected_output=pm.get_prompt("company_summary", "expected_output"),
-    stream=True,
-    markdown=True,
-    use_instruction_tags=True,
-    tools=[StockDBTools()],
-    session_state={
-        EXCHANGE_KEY: None,  # Will be populated from dependencies
-        TICKER_KEY: None,
-    },
-    add_session_state_to_context=True,
-    enable_agentic_state=True,
-    cache_session=True,
-    add_history_to_context=True,
-    read_chat_history=True,
     debug_mode=True,
 )
 
@@ -207,5 +178,103 @@ strategy_param_resolver = Agent(
     tool_call_limit=3,
     output_schema=StrategyParamSelection,
     stream=False,
+    debug_mode=True,
+)
+
+# NOTE - below agent are used for teams but can be also used as standalone agents
+company_summary_member = Agent(
+    id="company-summary-member",
+    name="company summary member",
+    role="Provide initial company brief or explicit summary requests ONLY from internal record. Never handle financial analysis or web research",
+    description=pm.get_prompt("company_summary", "description"),
+    model=get_model(
+        model_name=settings.ai.company_research_member_model,
+        api_key=settings.get_model_api_keys(settings.ai.company_research_member_model),
+        base_url=settings.get_model_base_url(settings.ai.company_research_member_model),
+        prompt_cache=True,
+        prompt_cache_key="company-summary",
+    ),
+    instructions=pm.get_prompt("company_summary", "instructions"),
+    stream=True,
+    markdown=True,
+    use_instruction_tags=True,
+    tools=[
+        StockDBTools(
+            include_tools=[
+                "current_company_context",
+                "get_company_information",
+                "get_company_exchange_and_ticker",
+            ]
+        ),
+    ],
+    add_session_state_to_context=True,
+    add_history_to_context=True,
+    num_history_runs=5,
+    tool_call_limit=8,
+    debug_mode=True,
+)
+
+company_web_research_member = Agent(
+    id="company-web-research-member",
+    name="company web research member",
+    role="Research external/web claims with citations. Never provide initial brief. Only handle delegated web tasks",
+    description=pm.get_prompt("company_web_research", "description"),
+    model=get_model(
+        model_name=settings.ai.company_research_member_model,
+        api_key=settings.get_model_api_keys(settings.ai.company_research_member_model),
+        base_url=settings.get_model_base_url(settings.ai.company_research_member_model),
+        prompt_cache=True,
+        prompt_cache_key="company-web-research",
+    ),
+    instructions=pm.get_prompt("company_web_research", "instructions"),
+    stream=True,
+    markdown=True,
+    use_instruction_tags=True,
+    tools=[WeightedWebSearchTool()],
+    add_session_state_to_context=True,
+    add_datetime_to_context=True,
+    timezone_identifier="Asia/Kolkata",
+    add_history_to_context=True,
+    num_history_runs=5,
+    tool_call_limit=8,
+    debug_mode=True,
+)
+
+company_financial_health_member = Agent(
+    id="company-financial-health-member",
+    name="company financial health member",
+    role="Analyze financial health: initial bullet summary + Analyst Takeaway, and all finance/stock follow-ups with metrics",
+    description=pm.get_prompt("company_financial_health", "description"),
+    model=get_model(
+        model_name=settings.ai.company_research_member_model,
+        api_key=settings.get_model_api_keys(settings.ai.company_research_member_model),
+        base_url=settings.get_model_base_url(settings.ai.company_research_member_model),
+        prompt_cache=True,
+        prompt_cache_key="company-financial-health",
+    ),
+    instructions=pm.get_prompt("company_financial_health", "instructions"),
+    stream=True,
+    markdown=True,
+    use_instruction_tags=True,
+    tools=[
+        StockDBTools(
+            include_tools=[
+                "current_company_context",
+                "get_company_information",
+                "get_market_digest",
+                "get_analyst_price_targets",
+                "get_dividends",
+                "get_balance_sheet",
+                "get_income_statement",
+                "get_cash_flow",
+            ]
+        ),
+    ],
+    add_session_state_to_context=True,
+    add_datetime_to_context=True,
+    timezone_identifier="Asia/Kolkata",
+    add_history_to_context=True,
+    num_history_runs=5,
+    tool_call_limit=8,
     debug_mode=True,
 )

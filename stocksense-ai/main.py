@@ -6,6 +6,7 @@ from agno.os.settings import AgnoAPISettings
 from agno.run import RunStatus
 from app.agents import AGENTS_BY_ID, ALL_AGENTS
 from app.skills.knowledge import company_annual_reports_kb_ingest
+from app.teams import ALL_TEAMS
 from app.utils import async_sqlite_db
 from app.workflows import ALL_WORKFLOWS
 from fastapi.staticfiles import StaticFiles
@@ -34,6 +35,7 @@ agent_os = AgentOS(
     name="StockSense AI API",
     version="0.1.1",
     agents=ALL_AGENTS,
+    teams=ALL_TEAMS,
     workflows=ALL_WORKFLOWS,
     knowledge=[company_annual_reports_kb_ingest],
     db=async_sqlite_db,

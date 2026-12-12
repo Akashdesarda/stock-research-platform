@@ -1,6 +1,8 @@
-from typing import Any
+import json
+from typing import Any, Literal
 
 import polars as pl
+import toon_format
 from agno.exceptions import RetryAgentRun
 from agno.run import RunContext
 from agno.tools import Toolkit
@@ -65,7 +67,7 @@ def _normalize_enum_input(value: str) -> str:
 # Session state keys for company context
 EXCHANGE_KEY = "exchange"
 TICKER_KEY = "ticker"
-COMPANY_INFO_KEY = "company_info_cache"
+COMPANY_DATA_KEY = "company_data_cache"
 
 
 class StrategyDiscoveryTools(Toolkit):
@@ -312,18 +314,25 @@ class StockDBTools(Toolkit):
             base_url=f"{settings.stockdb.stockdb_url}:{settings.stockdb.port}/api",
             timeout=None,
         )
-        # Async callables whose method name matches the tool name belong in
-        # `tools` so include_tools / exclude_tools validation can see them.
-        # `async_tools` is only for aliasing (e.g. list_exchange -> list_exchanges).
+        # NOTE - Async callables whose method name matches the tool name belong in `tools` so
+        # include_tools / exclude_tools validation can see them. Use this for both sync & async method.
+        # `async_tools` should only be used for aliasing (e.g. list_exchange -> list_exchanges).
         tools = [
             self.current_company_context,
             self.set_company_context,
+            self.get_historic_data,
             self.get_company_exchange_and_ticker,
             self.get_company_information,
+            self.get_market_digest,
+            self.get_analyst_price_targets,
+            self.get_dividends,
+            self.get_balance_sheet,
+            self.get_income_statement,
+            self.get_cash_flow,
             self.list_registered_datasets,
         ]
         async_tools = [
-            (self.list_exchange, "list_exchanges"),
+            (self.list_exchanges, "list_exchange"),
         ]
         super().__init__(
             name="stockdb_tools", tools=tools, async_tools=async_tools, **kwargs
@@ -387,7 +396,7 @@ class StockDBTools(Toolkit):
         session_state[TICKER_KEY] = ticker.lower()
         return f"Company context set to {ticker.upper()} on {exchange.upper()}"
 
-    async def list_exchange(self) -> list[str]:
+    async def list_exchanges(self) -> list[str]:
         """Use this tool to list all available exchanges
 
         Returns:
@@ -440,77 +449,221 @@ class StockDBTools(Toolkit):
         run_context: RunContext,
         exchange: str | None = None,
         ticker: str | None = None,
-    ) -> dict[str, Any]:
-        """Get company data & information.
+        sections: list[str] | None = None,
+    ) -> str:
+        """Get detailed company data & information grouped into sections for the company in current
+        context or specified company.
 
-        - For the CURRENT/main company: call with NO arguments. The exchange and
-          ticker are taken from the session context.
-        - For ANOTHER company (e.g. during a comparison): pass `exchange` and
-          `ticker` explicitly. Resolve them first with
-          `get_company_exchange_and_ticker` if you only have the company name.
+        - For ANOTHER company (e.g. during a comparison): pass `exchange` and `ticker` explicitly.
+          Resolve them first with `get_company_exchange_and_ticker` if you only have the company name.
+        - If the result contains `"_cached": true`, the record was already returned in this run.
+          Reuse that result rather than calling again.
 
-        If the result contains `"_cached": true`, you already have this company's
-        data in context — do NOT call this tool again for it.
+        Args:
+            exchange (str | None): Optional. Defaults to the session's exchange.
+            ticker (str | None): Optional. Defaults to the session's ticker.
+            sections (list[str] | None): Optional. If provided, only return the specified sections of the company information. Must be a list of valid section names from
+            "profile","leadership","profitability","financial_strength","growth","valuation","dividends","market","analyst_outlook","metadata". Defaults to None.
+
+        Returns:
+            str: The company data in TOON format.
+        """
+        if sections is None:
+            sections = ["full"]
+        result = await self._get_company_data(
+            run_context,
+            exchange,
+            ticker,
+            "info",
+            params={"sections": sections},
+            error_description="company information",
+        )
+        return toon_format.dumps(result)
+
+    async def get_market_digest(
+        self,
+        run_context: RunContext,
+        exchange: str | None = None,
+        ticker: str | None = None,
+    ) -> str:
+        """Get compact calculated market context based on stored daily prices, not financial health.
+        (unavailable metrics are null) for the company in current context or specified company.
+
+        - For ANOTHER company (e.g. during a comparison): pass `exchange` and `ticker` explicitly.
+          Resolve them first with `get_company_exchange_and_ticker` if you only have the company name.
+        - If the result contains `"_cached": true`, the record was already returned in this run.
+          Reuse that result rather than calling again.
 
         Args:
             exchange (str | None): Optional. Defaults to the session's exchange.
             ticker (str | None): Optional. Defaults to the session's ticker.
 
         Returns:
-            dict[str, Any]: The company data.
+            str: The company data in TOON format.
         """
-        session_state = _ensure_session_state(run_context)
+        result = await self._get_company_data(
+            run_context,
+            exchange,
+            ticker,
+            "market-digest",
+            error_description="market digest",
+        )
+        return toon_format.dumps(result)
 
-        # Explicit args win; otherwise fall back to session context
-        exchange = exchange or session_state.get(EXCHANGE_KEY)
-        ticker = ticker or session_state.get(TICKER_KEY)
+    async def get_analyst_price_targets(
+        self,
+        run_context: RunContext,
+        exchange: str | None = None,
+        ticker: str | None = None,
+    ) -> str:
+        """Get analyst price target records for the company in current context or specified company.
 
-        if not exchange or not ticker:
-            raise RetryAgentRun(
-                "Exchange and ticker are required. Pass them explicitly, or set "
-                "the current company with set_company_context tool first."
-            )
+        - For ANOTHER company (e.g. during a comparison): pass `exchange` and `ticker` explicitly.
+          Resolve them first with `get_company_exchange_and_ticker` if you only have the company name.
+        - If the result contains `"_cached": true`, the record was already returned in this run.
+          Reuse that result rather than calling again.
 
-        exchange = exchange.lower()
-        ticker = ticker.lower()
-        cache_key = f"{exchange}:{ticker}"
+        Args:
+            exchange (str | None): Optional. Defaults to the session's exchange.
+            ticker (str | None): Optional. Defaults to the session's ticker.
 
-        # Short-circuit: return cached data without another API/token round-trip
-        cache = session_state.get(COMPANY_INFO_KEY) or {}
-        if cache_key in cache:
-            # Data already in conversation history — return a pointer, not the payload
-            return {
-                "_cached": True,
-                "message": (
-                    f"{ticker.upper()} on {exchange.upper()} was already fetched in this "
-                    f"conversation. Reuse the existing data; do not call this tool again."
-                ),
-            }
+        Returns:
+            str: The analyst price target data in TOON format.
+        """
+        result = await self._get_company_data(
+            run_context,
+            exchange,
+            ticker,
+            "analyst-price-targets",
+            error_description="analyst price targets",
+        )
+        return toon_format.dumps(result)
 
-        try:
-            response = await self._aclient.get(
-                f"/per-security/{exchange}/{ticker}/info"
-            )
-            response.raise_for_status()
-            data = response.json()
+    async def get_dividends(
+        self,
+        run_context: RunContext,
+        exchange: str | None = None,
+        ticker: str | None = None,
+        period: str = "5y",
+    ) -> str:
+        """Get dividend history records for the company in current context or specified company.
 
-            # Empty/short response => bad ticker
-            if len(data) < 2:
-                raise RetryAgentRun(f"Ticker symbol {ticker} is incorrect")
+        - For ANOTHER company (e.g. during a comparison): pass `exchange` and `ticker` explicitly.
+          Resolve them first with `get_company_exchange_and_ticker` if you only have the company name.
+        - If the result contains `"_cached": true`, the record was already returned in this run.
+          Reuse that result rather than calling again.
 
-            # Data will remain in history; marking only as cached in session state
-            cache[cache_key] = True
-            session_state[COMPANY_INFO_KEY] = cache
+        Args:
+            exchange (str | None): Optional. Defaults to the session's exchange.
+            ticker (str | None): Optional. Defaults to the session's ticker.
+            period (str): Optional. History period from value - 1d, 5d, 1mo, 3mo, 6mo, 1y, 2y, 5y,
+                10y, ytd, or max. Defaults to 5y.
 
-            return data
-        except HTTPStatusError as e:
-            try:
-                err_detail = response.json()
-            except Exception:
-                err_detail = response.text or str(e)
-            raise RetryAgentRun(
-                f"Failed to get company information due to: {err_detail}"
-            ) from e
+        Returns:
+            str: The dividend history data in TOON format.
+        """
+        result = await self._get_company_data(
+            run_context,
+            exchange,
+            ticker,
+            "dividends",
+            params={"period": period},
+            error_description="dividends",
+        )
+        return toon_format.dumps(result)
+
+    async def get_balance_sheet(
+        self,
+        run_context: RunContext,
+        exchange: str | None = None,
+        ticker: str | None = None,
+        period: Literal["yearly", "quarterly"] = "quarterly",
+    ) -> str:
+        """Get balance sheet records for the company in current context or specified company.
+
+        - For ANOTHER company (e.g. during a comparison): pass `exchange` and `ticker` explicitly.
+          Resolve them first with `get_company_exchange_and_ticker` if you only have the company name.
+        - If the result contains `"_cached": true`, the record was already returned in this run.
+          Reuse that result rather than calling again.
+
+        Args:
+            exchange (str | None): Optional. Defaults to the session's exchange.
+            ticker (str | None): Optional. Defaults to the session's ticker.
+            period (Literal["yearly", "quarterly"]): Statement frequency, quarterly by default.
+
+        Returns:
+            str: The balance sheet data in TOON format.
+        """
+        result = await self._get_company_data(
+            run_context,
+            exchange,
+            ticker,
+            "balance-sheet",
+            params={"period": period},
+            error_description="balance sheet",
+        )
+        return toon_format.dumps(result)
+
+    async def get_income_statement(
+        self,
+        run_context: RunContext,
+        exchange: str | None = None,
+        ticker: str | None = None,
+        period: Literal["yearly", "quarterly"] = "yearly",
+    ) -> str:
+        """Get income statement records for the company in current context or specified company.
+
+        - For ANOTHER company (e.g. during a comparison): pass `exchange` and `ticker` explicitly.
+          Resolve them first with `get_company_exchange_and_ticker` if you only have the company name.
+        - If the result contains `"_cached": true`, the record was already returned in this run.
+          Reuse that result rather than calling again.
+
+        Args:
+            exchange (str | None): Optional. Defaults to the session's exchange.
+            ticker (str | None): Optional. Defaults to the session's ticker.
+            period (Literal["yearly", "quarterly"]): Statement frequency, yearly by default.
+
+        Returns:
+            str: The income statement data in TOON format.
+        """
+        result = await self._get_company_data(
+            run_context,
+            exchange,
+            ticker,
+            "income-statement",
+            params={"period": period},
+            error_description="income statement",
+        )
+        return toon_format.dumps(result)
+
+    async def get_cash_flow(
+        self,
+        run_context: RunContext,
+        exchange: str | None = None,
+        ticker: str | None = None,
+    ) -> str:
+        """Get annual cash-flow records for the company in current context or specified company.
+
+        - For ANOTHER company (e.g. during a comparison): pass `exchange` and `ticker` explicitly.
+          Resolve them first with `get_company_exchange_and_ticker` if you only have the company name.
+        - If the result contains `"_cached": true`, the record was already returned in this run.
+          Reuse that result rather than calling again.
+
+        Args:
+            exchange (str | None): Optional. Defaults to the session's exchange.
+            ticker (str | None): Optional. Defaults to the session's ticker.
+
+        Returns:
+            str: The cash flow data in TOON format.
+        """
+        result = await self._get_company_data(
+            run_context,
+            exchange,
+            ticker,
+            "cash-flow",
+            error_description="cash flow",
+        )
+        return toon_format.dumps(result)
 
     async def list_registered_datasets(self) -> list[dict[str, str]]:
         """Use this tool to get available datasets that the user can apply strategies to.
@@ -530,3 +683,103 @@ class StockDBTools(Toolkit):
             }
             for item in data
         ]
+
+    async def get_historic_data(
+        self,
+        run_context: RunContext,
+        start_date: str,
+        end_date: str,
+        exchange: str | None = None,
+        ticker: str | None = None,
+        interval: str = "1d",
+    ) -> str:
+        """Get company specific historic ticker OHLCV data for the company in current context or specified company.
+
+        - Use this only when you deemed raw OHLCV data is necessary & other sources are insufficient.
+        - Avoid using this tool for large date range
+        - For ANOTHER company (e.g. during a comparison): pass `exchange` and `ticker` explicitly.
+          Resolve them first with `get_company_exchange_and_ticker` if you only have the company name.
+        - If the result contains `"_cached": true`, the record was already returned in this run.
+          Reuse that result rather than calling again.
+
+
+        Args:
+            start_date (str): The start date for the historical data in "YYYY-MM-DD" format.
+            end_date (str): The end date for the historical data in "YYYY-MM-DD" format.
+            exchange (str | None): Optional. Defaults to the session's exchange.
+            ticker (str | None): Optional. Defaults to the session's ticker.
+            interval (str): Optional. The interval between data points for OHLCV data. Must be from "1d","5d","1wk","1mo","3mo". Defaults to "1d".
+
+        Returns:
+            str: Historical OHLCV records or a cache marker in TOON format.
+        """
+        result = await self._get_company_data(
+            run_context,
+            exchange,
+            ticker,
+            "history",
+            params={
+                "interval": interval,
+                "start_date": start_date,
+                "end_date": end_date,
+            },
+            error_description="company ticker historic data",
+        )
+        return toon_format.dumps(result)
+
+    async def _get_company_data(
+        self,
+        run_context: RunContext,
+        exchange: str | None,
+        ticker: str | None,
+        endpoint: str,
+        params: dict[str, Any] | None = None,
+        error_description: str = "company data",
+    ) -> Any:
+        session_state = _ensure_session_state(run_context)
+        exchange = exchange or session_state.get(EXCHANGE_KEY)
+        ticker = ticker or session_state.get(TICKER_KEY)
+        if not exchange or not ticker:
+            raise RetryAgentRun(
+                "Exchange and ticker are required. Pass them explicitly, or set "
+                "the current company with set_company_context tool first."
+            )
+        exchange, ticker = exchange.lower(), ticker.lower()
+        cache = session_state.setdefault(COMPANY_DATA_KEY, {})
+        if not isinstance(cache, dict):
+            raise RetryAgentRun("Invalid company data cache in session state")
+        cache_params = dict(params or {})
+        if endpoint == "info":
+            cache_params["sections"] = sorted(
+                set(cache_params.get("sections") or ["full"])
+            )
+        cache_key = json.dumps(
+            [exchange, ticker, endpoint, cache_params],
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        if cache.get(cache_key) == run_context.run_id:
+            return {
+                "_cached": True,
+                "message": (
+                    f"{error_description.capitalize()} for {ticker.upper()} on "
+                    f"{exchange.upper()} with the same parameters was already "
+                    "returned in this run. Reuse the earlier tool result."
+                ),
+            }
+        response = await self._aclient.get(
+            f"/per-security/{exchange}/{ticker}/{endpoint}", params=params
+        )
+        try:
+            response.raise_for_status()
+        except HTTPStatusError as e:
+            try:
+                err_detail = response.json()
+            except ValueError:
+                err_detail = response.text or str(e)
+            raise RetryAgentRun(
+                f"Failed to get {error_description} due to: {err_detail}"
+            ) from e
+        data = response.json()
+        cache[cache_key] = run_context.run_id
+        return data

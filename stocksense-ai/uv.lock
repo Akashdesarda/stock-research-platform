@@ -24,7 +24,7 @@ wheels = [
 
 [[package]]
 name = "agno"
-version = "3.3.2"
+version = "3.3.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "agnoctl" },
@@ -38,9 +38,9 @@ dependencies = [
     { name = "rich" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/91/47/27d29ab2843f0383d54b19fccc957789280ebd77e2920f89eee665ae1649/agno-3.3.2.tar.gz", hash = "sha256:f659e716af8acb85a2fdd9b47cac38315799302be0fa0110b605c8fb569f4ac2", size = 4955332, upload-time = "2026-12-08T21:28:07.553Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0a/ab/05650eecea1efbba3eafb1c3a7606ee824c879568f2b39f48b2bb56ab928/agno-3.3.4.tar.gz", hash = "sha256:b6ea4624fac1709ec2e6c993d0f698e93deedd1c53f2f2d6eaf04d1a99b38961", size = 5069788, upload-time = "2026-12-14T15:41:44.978Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/96/70/eba62e974879e102b3f0a9f8c67daf0ff1ba205b092d14cefbe8938a8b2b/agno-3.3.2-py3-none-any.whl", hash = "sha256:a574304e9fdb931e5d2fa69c3925b70e14a811bbc336d80c386f1c24283ba016", size = 5545671, upload-time = "2026-12-08T21:28:04.907Z" },
+    { url = "https://files.pythonhosted.org/packages/50/96/413f05d945575ed7e7ddbc834e7fa631398201f58431376a721a5214ab74/agno-3.3.4-py3-none-any.whl", hash = "sha256:05b9891af8490ad448e120dcd5b3e2b9e6b6dc91f80fd7152ff2654c9215ffb8", size = 5671997, upload-time = "2026-12-14T15:41:42.067Z" },
 ]
 
 [package.optional-dependencies]

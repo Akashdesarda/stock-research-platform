@@ -29,7 +29,8 @@
 			"stocksense",
 			"talib",
 			"timeperiod",
-			"venv"
+			"venv",
+			"aclient"
 		],
 		"editor.fontFamily": "'Monaspace Argon NF', monospace",
 		"ruff.format.preview": true,
@@ -39,7 +40,44 @@
 			"servers": {}
 		},
 		"terminal.integrated.fontFamily": "'Monaspace Krypton NF', monospace",
-		"terminal.integrated.fontLigatures.enabled": true
+		"terminal.integrated.fontLigatures.enabled": true,
+		"python-envs.pythonProjects": [
+			{
+				"path": "core",
+				"envManager": "ms-python.python:venv",
+				"packageManager": "ms-python.python:pip",
+				"defaultInterpreterPath": "${cwd}/core/.venv/bin/python"
+			},
+			{
+				"path": "stockdb",
+				"envManager": "ms-python.python:venv",
+				"packageManager": "ms-python.python:pip",
+				"defaultInterpreterPath": "${cwd}/stockdb/.venv/bin/python"
+			},
+			{
+				"path": "snapshot",
+				"envManager": "ms-python.python:venv",
+				"packageManager": "ms-python.python:pip",
+				"defaultInterpreterPath": "${cwd}/snapshot/.venv/bin/python"
+			},
+			{
+				"path": "stocksense-app",
+				"envManager": "ms-python.python:venv",
+				"packageManager": "ms-python.python:pip",
+				"defaultInterpreterPath": "${cwd}/stocksense-app/.venv/bin/python"
+			},
+			{
+				"path": "stocksense-ai",
+				"envManager": "ms-python.python:venv",
+				"packageManager": "ms-python.python:pip",
+				"defaultInterpreterPath": "${cwd}/stocksense-ai/.venv/bin/python"
+			},
+			{
+				"path": ".",
+				"envManager": "ms-python.python:venv",
+				"packageManager": "ms-python.python:pip"
+			}
+		]
 	},
 	"tasks": {
 		"version": "2.0.0",
@@ -81,18 +119,6 @@
 	"launch": {
 		"version": "0.2.0",
 		"configurations": [
-			{
-				"name": "Debug Streamlit App",
-				"type": "debugpy",
-				"request": "launch",
-				"program": "${workspaceFolder}/webapp/.venv/Scripts/streamlit.exe",
-				"args": [
-					"run",
-					"${workspaceFolder}/webapp/main.py"
-				],
-				"console": "integratedTerminal",
-				"justMyCode": true
-			},
 			{
 				"name": "Debug StockDB API",
 				"type": "debugpy",

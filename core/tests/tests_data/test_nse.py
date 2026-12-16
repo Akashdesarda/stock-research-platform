@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import polars as pl
 import pytest
@@ -233,7 +233,7 @@ def test_get_index_list_reads_index_symbol_from_session(
 
 def test_get_index_list_uses_fresh_cache(monkeypatch, restore_nse_accessor_state):
     NSEAccessor._all_indices_cache = (
-        datetime.now(timezone.utc),
+        datetime.now(UTC),
         [{"indexSymbol": "NIFTY IT"}],
     )
 
@@ -247,7 +247,7 @@ def test_get_index_list_uses_fresh_cache(monkeypatch, restore_nse_accessor_state
 def test_get_index_list_falls_back_to_stale_cache(
     monkeypatch, restore_nse_accessor_state
 ):
-    stale_at = datetime.now(timezone.utc) - timedelta(days=2)
+    stale_at = datetime.now(UTC) - timedelta(days=2)
     NSEAccessor._all_indices_cache = (stale_at, [{"indexSymbol": "NIFTY 50"}])
 
     def fail_fetch(cls, path, params=None):

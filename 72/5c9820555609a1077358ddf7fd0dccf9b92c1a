@@ -1,0 +1,21 @@
+stockdb/tests/tests_pipeline/test_exchange_equity_tableinfo.py
+  s_f9ea526905a6fd::t_7552cd679649b0 1-251
+stockdb/tests/tests_pipeline/test_ticker_history_incremental.py
+  s_f9ea526905a6fd::t_1859eddebd3dea 1-282
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "725c9820555609a1077358ddf7fd0dccf9b92c1a",
+  "prompts": {},
+  "sessions": {
+    "s_f9ea526905a6fd": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "5ec20493-2f9f-46c4-8cd7-ef66dcd8f171",
+        "model": "unknown"
+      },
+      "human_author": "Akash Desarda <desardaakash@gmail.com>"
+    }
+  }
+}

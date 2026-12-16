@@ -1,0 +1,16 @@
+core/pyproject.toml
+  h_76e5c0fa39da61 3
+core/uv.lock
+  h_76e5c0fa39da61 1373
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "da811c9740ef5431884eb97d03ec10d313ec8959",
+  "prompts": {},
+  "humans": {
+    "h_76e5c0fa39da61": {
+      "author": "Akash Desarda <desardaakash@gmail.com>"
+    }
+  }
+}

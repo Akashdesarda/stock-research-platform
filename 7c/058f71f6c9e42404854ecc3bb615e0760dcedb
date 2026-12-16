@@ -1,0 +1,19 @@
+stockdb/api/routers/ops.py
+  s_f9ea526905a6fd::t_8706f3916f6550 8-11,79-80,83-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7c058f71f6c9e42404854ecc3bb615e0760dcedb",
+  "prompts": {},
+  "sessions": {
+    "s_f9ea526905a6fd": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "5ec20493-2f9f-46c4-8cd7-ef66dcd8f171",
+        "model": "unknown"
+      },
+      "human_author": "Akash Desarda <desardaakash@gmail.com>"
+    }
+  }
+}

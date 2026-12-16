@@ -9,7 +9,7 @@ from rich.prompt import Confirm, Prompt
 from rich.table import Table
 from stocksense.config import get_settings
 
-logger = logging.getLogger("stockdb")
+logger = logging.getLogger("stocksense")
 settings = get_settings()
 
 

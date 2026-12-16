@@ -12,7 +12,7 @@ from api.models import (
 from api.routers import _apply_strategy, _logical_plan_to_lf
 from api.routers.ops import get_registered_data
 
-logger = logging.getLogger("stockdb")
+logger = logging.getLogger("stocksense")
 settings = get_settings()
 
 # SECTION - FastAPI Router and Endpoints

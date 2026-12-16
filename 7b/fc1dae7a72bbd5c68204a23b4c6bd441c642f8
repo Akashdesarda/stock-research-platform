@@ -1,0 +1,20 @@
+stockdb/api/routers/strategy.py
+  h_76e5c0fa39da61 15
+stockdb/main.py
+  h_76e5c0fa39da61 18
+stockdb/pyproject.toml
+  h_76e5c0fa39da61 17,43-44
+stockdb/uv.lock
+  h_76e5c0fa39da61 395-403,846-857,1012-1020,1670-1708,1815-1816,1853,1880,1952-1960
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7bfc1dae7a72bbd5c68204a23b4c6bd441c642f8",
+  "prompts": {},
+  "humans": {
+    "h_76e5c0fa39da61": {
+      "author": "Akash Desarda <desardaakash@gmail.com>"
+    }
+  }
+}

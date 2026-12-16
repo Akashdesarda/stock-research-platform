@@ -1,0 +1,18 @@
+.github/skills/pytest-based-unit-test/SKILL.md
+  h_76e5c0fa39da61 1-75
+core/tests/tests_data/test_nse.py
+  h_76e5c0fa39da61 1,236,250
+stock-research-platform.code-workspace
+  h_76e5c0fa39da61 32-33,43-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "307e2da587ee3c21260f640f7e83101fbb3daaae",
+  "prompts": {},
+  "humans": {
+    "h_76e5c0fa39da61": {
+      "author": "Akash Desarda <desardaakash@gmail.com>"
+    }
+  }
+}

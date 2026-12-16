@@ -80,7 +80,9 @@ class NSEAccessor:
         nseindia.in regardless of User-Agent.
         """
         if cls._http_session is None:
-            session = CurlSession(impersonate="chrome", timeout=_REQUEST_TIMEOUT_SECONDS)
+            session = CurlSession(
+                impersonate="chrome", timeout=_REQUEST_TIMEOUT_SECONDS
+            )
             for path in _WARMUP_PATHS:
                 session.get(f"{_NSE_ORIGIN}{path}")
             cls._http_session = session
@@ -163,11 +165,12 @@ class NSEAccessor:
     def get_stock_list(cls) -> list:
         """Fetch the list of stocks from NSE."""
         for days_back in range(7):
+            fetch_date = date.today() - timedelta(days=days_back)
             try:
-                raw = bhavcopy_raw(date.today() - timedelta(days=days_back))
+                raw = bhavcopy_raw(fetch_date)
             except Exception:
                 logger.warning(
-                    f"Failed to fetch NSE equity list from bhavcopy for {date.today() - timedelta(days=days_back)}"
+                    f"failed to fetch NSE equity list from bhavcopy for {fetch_date}"
                 )
                 continue
             if symbols := {
@@ -175,6 +178,7 @@ class NSEAccessor:
                 for row in csv.DictReader(io.StringIO(raw))
                 if row.get("SctySrs") == "EQ"
             }:
+                logger.debug(f"fetched NSE equity list from bhavcopy for {fetch_date}")
                 return sorted(symbols)
         raise RuntimeError("Unable to fetch NSE equity list from bhavcopy")
 

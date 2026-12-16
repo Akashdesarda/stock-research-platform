@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 import polars as pl
 from api.models import StockExchange
@@ -14,7 +14,9 @@ from stocksense.types import (
     StockExchangeYahooIdentifier,
 )
 
-logger = logging.getLogger("stockdb")
+from pipeline._ticker_cleanup import remove_unlisted_tickers
+
+logger = logging.getLogger("stocksense")
 settings = get_settings()
 
 
@@ -82,7 +84,7 @@ def download_specific_date_ticker_history(
     today = date.today()
     if isinstance(last_run_date, datetime):
         last_run_date = last_run_date.date()
-    start_date = last_run_date + timedelta(days=1)
+    start_date = last_run_date
     if start_date > today:
         return _empty_history_frame()
     logger.debug(f"downloading from {start_date} to {today}")
@@ -163,47 +165,71 @@ def download_entire_ticker_history(
     )
 
 
-async def download_ticker_history(
-    exchange: StockExchange, full_download: bool = False
-) -> dict:
-    batch_size = settings.stockdb.download_batch_size
+async def prepare_history_download(
+    exchange: StockExchange,
+) -> tuple[StockDataDB, pl.DataFrame, date | None, set[str]]:
     tickers = (
         await pl
         .scan_delta(settings.stockdb.data_base_path / f"{exchange.value}/equity")
         .select(pl.col("symbol").alias("ticker"))
         .collect_async()
     )
-    ticker_length = tickers.count()
-    ticker_history_table = StockDataDB(
-        settings.stockdb.data_base_path / f"{exchange.value}/ticker_history"
-    )
-    logger.debug(f"total tickers: {ticker_length}")
-
-    # getting latest date to run the insert job
-    logger.info("getting last inserted date")
-
-    latest_date_df = (
+    symbols = tickers.get_column("ticker").to_list()
+    history_path = settings.stockdb.data_base_path / f"{exchange.value}/ticker_history"
+    await asyncio.to_thread(remove_unlisted_tickers, history_path, "ticker", symbols)
+    ticker_history_table = StockDataDB(history_path)
+    latest_dates = (
         await ticker_history_table.table_data
-        .select(pl.col("date").max())  # to get latest available date
-        # NOTE - polars return null row if no date found, which makes `is_empty()` `False`
-        .filter(~pl.col("date").is_null())
+        .filter(pl.col("ticker").is_not_null() & pl.col("date").is_not_null())
+        .group_by(pl.col("ticker").str.to_uppercase())
+        .agg(pl.col("date").max().cast(pl.Date).alias("date"))
         .collect_async()
     )
+    oldest_date = latest_dates.select(pl.col("date").min()).item()
+    if oldest_date is not None:
+        oldest_tickers = (
+            latest_dates.filter(pl.col("date") == oldest_date)
+            .get_column("ticker")
+            .sort()
+            .to_list()
+        )
+        logger.info(
+            "Oldest latest history date for %s: %s; tickers: %s",
+            exchange.value,
+            oldest_date,
+            oldest_tickers,
+        )
+    known_tickers = set(latest_dates.get_column("ticker").to_list())
+    missing_tickers = {
+        ticker for ticker in symbols if ticker.upper() not in known_tickers
+    }
+    return ticker_history_table, tickers, oldest_date, missing_tickers
 
-    # Determining mode to run from - 'max' or 'last run date'
+
+async def download_ticker_history(
+    exchange: StockExchange, full_download: bool = False
+) -> dict:
+    batch_size = settings.stockdb.download_batch_size
+    (
+        ticker_history_table,
+        tickers,
+        oldest_date,
+        missing_tickers,
+    ) = await prepare_history_download(exchange)
+    logger.debug(f"total tickers: {tickers.height}")
+
+    if full_download or oldest_date is None:
+        missing_tickers = set(tickers.get_column("ticker").to_list())
     if full_download:
-        use_max = True
         logger.info("full download requested, running for max date")
-    elif latest_date_df.is_empty():
-        use_max = True
+    elif oldest_date is None:
         logger.info(f"no data found for {exchange}, running for max date")
     else:
-        use_max = False
-        logger.info(f"last inserted date was: {latest_date_df.item()}")
+        logger.info(f"oldest per-ticker latest date was: {oldest_date}")
 
     # running batch job
     batched_data = []
-    no_of_batches = calculate_batches(ticker_length.item(), batch_size=batch_size)
+    no_of_batches = calculate_batches(tickers.height, batch_size=batch_size)
     for batch in track(
         range(no_of_batches),
         description="Downloading ticker history data",
@@ -217,21 +243,29 @@ async def download_ticker_history(
             .to_list()
         )
         logger.debug(f"current tickers: \n{current_tickers}")
-        try:
-            if use_max:
-                batched_data.append(
-                    download_entire_ticker_history(exchange, current_tickers)
-                )
-            else:
-                batched_data.append(
-                    download_specific_date_ticker_history(
-                        exchange,
-                        current_tickers,
-                        latest_date_df.select("date").item(0, 0),
+        for use_max, batch_tickers in (
+            (True, [ticker for ticker in current_tickers if ticker in missing_tickers]),
+            (
+                False,
+                [ticker for ticker in current_tickers if ticker not in missing_tickers],
+            ),
+        ):
+            if not batch_tickers:
+                continue
+            try:
+                if use_max:
+                    batched_data.append(
+                        download_entire_ticker_history(exchange, batch_tickers)
                     )
-                )
-        except Exception:
-            logger.exception(f"batch {batch} failed, skipping: {current_tickers}")
+                else:
+                    assert oldest_date is not None
+                    batched_data.append(
+                        download_specific_date_ticker_history(
+                            exchange, batch_tickers, oldest_date
+                        )
+                    )
+            except Exception:
+                logger.exception(f"batch {batch} failed, skipping: {batch_tickers}")
 
     if not batched_data:
         logger.warning("no data downloaded, nothing to merge")

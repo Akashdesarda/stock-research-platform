@@ -5,7 +5,10 @@ from typing import Annotated
 import polars as pl
 from deltalake import DeltaTable
 from fastapi import APIRouter, HTTPException, Path, status
-from pipeline.ticker_history_data_download import download_ticker_history
+from pipeline.ticker_history_data_download import (
+    download_ticker_history,
+    prepare_history_download,
+)
 from stocksense.config import get_settings
 from stocksense.data import StockDataDB
 
@@ -73,19 +76,16 @@ async def daily_ticker_history_download(
         latest_data_date = (
             now.date() if now.hour >= 18 else now.date() - timedelta(days=1)
         )
-        stock_db = StockDataDB(
-            settings.stockdb.data_base_path
-            / f"{task_input.exchange.value}/ticker_history"
-        )
-        date_check = (
-            await stock_db
-            .polars_filter(pl.col("date").max().cast(pl.Date) < latest_data_date)
-            .select("close")
-            .count()
-            .collect_async()
+        _, tickers, oldest_date, missing_tickers = await prepare_history_download(
+            task_input.exchange
         )
 
-        if date_check.item() == 0:
+        if (
+            task_input.download_mode == TickerHistoryDownloadMode.incremental
+            and not missing_tickers
+            and oldest_date is not None
+            and oldest_date >= latest_data_date
+        ):
             # No new data to download
             return {"message": "No new data to download"}
         # Trigger the download task for all tickers in the exchange

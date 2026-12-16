@@ -8,7 +8,7 @@ from rich.prompt import Prompt
 from stocksense.config import get_settings
 from stocksense.data import Exchange, StockDataDB
 
-logger = logging.getLogger("stockdb")
+logger = logging.getLogger("stocksense")
 settings = get_settings()
 exch = Exchange()
 
@@ -32,12 +32,12 @@ def download_nse_equity_table_info(tickers: list[str]) -> pl.LazyFrame:
         # NOTE - Not all tickers may have complete info, so need to handle those cases
         # getting symbol and company name
         info = ticker_info.get("info", None)
-        if not info:
-            logger.warning(f"Skipping {ticker} as no info found")
+        metadata = ticker_info.get("metadata")
+        if not info or not metadata:
+            logger.warning(f"Skipping {ticker} as info or metadata is missing")
             continue
 
         # Metadata
-        metadata = ticker_info.get("metadata", {})
         # Parse Listing Date
         listing_date_str = metadata.get("listingDate", "NA")
         listing_date = None
@@ -80,6 +80,38 @@ def download_nse_equity_table_info(tickers: list[str]) -> pl.LazyFrame:
     )
 
 
+def update_equity_table(
+    exchange: str, tickers: list[str], equity_data: pl.DataFrame
+) -> None:
+    """Overwrite from downloaded data; tickers is retained for existing callers."""
+    MAX_DIFF_ALLOWED = 50
+    symbols = equity_data.get_column("symbol").to_list()
+    if not symbols:
+        raise ValueError("Downloaded metadata is empty")
+    if any(symbol is None or not symbol.strip() for symbol in symbols):
+        raise ValueError("Downloaded metadata contains invalid ticker symbols")
+    downloaded = {symbol.upper() for symbol in symbols}
+    if len(downloaded) != len(symbols):
+        raise ValueError("Downloaded metadata contains duplicate ticker symbols")
+
+    table_path = settings.stockdb.data_base_path / f"{exchange}/equity"
+    equity_table = StockDataDB(table_path)
+    counts = equity_table.table_data.select(
+        pl.len().alias("rows"),
+        pl.col("symbol").drop_nulls().str.to_uppercase().n_unique().alias("tickers"),
+    ).collect()
+    existing_count = counts.item(0, "tickers")
+    if (
+        counts.item(0, "rows")
+        and abs(existing_count - len(downloaded)) > MAX_DIFF_ALLOWED
+    ):
+        raise ValueError(
+            f"Equity ticker counts differ by more than {MAX_DIFF_ALLOWED} "
+            f"(existing: {existing_count}, downloaded: {len(downloaded)})"
+        )
+    equity_table.write(equity_data, mode="overwrite")
+
+
 if __name__ == "__main__":
     logger.setLevel(logging.INFO)
     selected_exch = Prompt.ask(
@@ -95,8 +127,5 @@ if __name__ == "__main__":
         case _:
             raise ValueError(f"Unsupported exchange: {selected_exch}")
 
-    equity_table = StockDataDB(
-        settings.stockdb.data_base_path / f"{selected_exch}/equity"
-    )
-    result = equity_table.merge(equity_data.collect(), predicate="s.symbol = t.symbol")
-    logger.info(f"Equity data for {selected_exch} downloaded and merged successfully.")
+    update_equity_table(selected_exch, tickers, equity_data.collect())
+    logger.info(f"Equity data for {selected_exch} synchronized successfully.")

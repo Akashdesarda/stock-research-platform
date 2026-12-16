@@ -15,7 +15,7 @@ from scalar_fastapi import get_scalar_api_reference
 from stocksense.config import get_settings
 from stocksense.data import StockDataDB
 
-logger = logging.getLogger("stockdb")
+logger = logging.getLogger("stocksense")
 settings = get_settings()
 STATIC_DIR = Path(__file__).parent / "static"  # points to stockdb/static
 

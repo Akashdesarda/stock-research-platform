@@ -5,7 +5,11 @@ from unittest.mock import AsyncMock, Mock
 
 import polars as pl
 import pytest
-from api.models import StockExchange, TaskTickerHistoryDownloadInput
+from api.models import (
+    StockExchange,
+    TaskTickerHistoryDownloadInput,
+    TickerHistoryDownloadMode,
+)
 from api.routers import ops
 from deltalake import DeltaTable
 from pipeline import ticker_history_data_download as pipeline
@@ -279,4 +283,26 @@ async def test_auto_download_checks_all_tickers_and_missing_history(
         assert result == {"downloaded": True}
         download.assert_awaited_once_with(exchange=StockExchange.nse)
     remaining = StockDataDB(history_tables / "ticker_history").table_data.collect()
+    assert "DELISTED" not in remaining.get_column("ticker").to_list()
+
+
+@pytest.mark.asyncio
+async def test_auto_full_download_runs_when_history_is_fresh(history_tables, monkeypatch):
+    history_path = history_tables / "ticker_history"
+    pl.DataFrame({
+        "ticker": ["AAA", "BBB", "NEW", "DELISTED"],
+        "date": [datetime.combine(date.today(), time())] * 4,
+        "company": ["A", "B", "New", "Delisted"],
+        "close": pl.Series([1.0] * 4, dtype=pl.Float32),
+    }).write_delta(history_path, mode="overwrite")
+    download = AsyncMock(return_value={"downloaded": True})
+    monkeypatch.setattr(ops, "download_ticker_history", download)
+
+    result = await ops.daily_ticker_history_download(
+        TaskTickerHistoryDownloadInput(download_mode=TickerHistoryDownloadMode.full)
+    )
+
+    assert result == {"downloaded": True}
+    download.assert_awaited_once_with(exchange=StockExchange.nse, full_download=True)
+    remaining = StockDataDB(history_path).table_data.collect()
     assert "DELISTED" not in remaining.get_column("ticker").to_list()

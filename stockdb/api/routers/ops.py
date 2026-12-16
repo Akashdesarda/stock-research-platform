@@ -81,7 +81,8 @@ async def daily_ticker_history_download(
         )
 
         if (
-            not missing_tickers
+            task_input.download_mode == TickerHistoryDownloadMode.incremental
+            and not missing_tickers
             and oldest_date is not None
             and oldest_date >= latest_data_date
         ):

@@ -1,0 +1,21 @@
+stockdb/api/routers/ops.py
+  s_f9ea526905a6fd::t_edd47d5ba2f356 84-85
+stockdb/tests/tests_pipeline/test_ticker_history_incremental.py
+  s_f9ea526905a6fd::t_4292a644e87db3 8-12,287-308
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "eb48d10bb1ccb730a3e2b6e48a38d011b24c7931",
+  "prompts": {},
+  "sessions": {
+    "s_f9ea526905a6fd": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "5ec20493-2f9f-46c4-8cd7-ef66dcd8f171",
+        "model": "unknown"
+      },
+      "human_author": "Akash Desarda <desardaakash@gmail.com>"
+    }
+  }
+}

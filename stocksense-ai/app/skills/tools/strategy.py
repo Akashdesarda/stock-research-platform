@@ -312,7 +312,7 @@ class StockDBTools(Toolkit):
     def __init__(self, **kwargs):
         self._aclient = AsyncClient(
             base_url=f"{settings.stockdb.stockdb_url}:{settings.stockdb.port}/api",
-            timeout=None,
+            timeout=60 * 10,
         )
         # NOTE - Async callables whose method name matches the tool name belong in `tools` so
         # include_tools / exclude_tools validation can see them. Use this for both sync & async method.

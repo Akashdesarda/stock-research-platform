@@ -260,6 +260,7 @@ company_financial_health_member = Agent(
         StockDBTools(
             include_tools=[
                 "current_company_context",
+                "get_historic_data",
                 "get_company_information",
                 "get_market_digest",
                 "get_analyst_price_targets",

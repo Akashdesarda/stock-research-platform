@@ -1,0 +1,14 @@
+core/src/stocksense/data/_nse.py
+  h_76e5c0fa39da61 83-85,168,170,173,181
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "264b634dfa941770201de8c3ee77d866a951c1a7",
+  "prompts": {},
+  "humans": {
+    "h_76e5c0fa39da61": {
+      "author": "Akash Desarda <desardaakash@gmail.com>"
+    }
+  }
+}

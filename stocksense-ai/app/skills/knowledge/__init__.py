@@ -40,6 +40,8 @@ def _company_annual_reports_knowledge(*, embedder: OpenAILikeEmbedder) -> Knowle
         readers=dict(KNOWLEDGE_READERS),
         content_db=async_sqlite_db,
         vector_db=Qdrant(
+            url=settings.common.qdrant_url,
+            port=settings.common.qdrant_port,
             collection=f"stocksense-ai-{COMPANY_ANNUAL_REPORTS_KB}",
             description=COMPANY_ANNUAL_REPORTS_DESCRIPTION,
             embedder=embedder,

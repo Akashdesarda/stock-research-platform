@@ -58,8 +58,13 @@ services:
       CONFIG_FILE: /shared/assets/config.toml
       DOCKER_CONTAINER: "true" # Explicit Docker environment flag
       COMMON__SQLITE_PATH: "/shared/sqlite/agno.db"
-      COMMON__POSTGRES_URL: "postgres"
       STOCKDB__STOCKDB_URL: "http://stockdb-api"
+      COMMON__QDRANT_URL: "http://qdrant"
+    depends_on:
+      stockdb-api:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
     tty: true
 
 volumes:

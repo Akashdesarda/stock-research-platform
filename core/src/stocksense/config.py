@@ -147,6 +147,8 @@ def ensure_config_env(config_path: str | Path | None = None) -> Path:
 class Common(BaseModel):
     base_url: str
     sqlite_path: str
+    qdrant_url: str
+    qdrant_port: int
     model_root_dir: str
 
 

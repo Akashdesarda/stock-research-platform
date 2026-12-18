@@ -14,6 +14,7 @@
 		],
 		"testing.coverageToolbarEnabled": true,
 		"cSpell.words": [
+			"aclient",
 			"agno",
 			"embedder",
 			"Embedder",
@@ -23,14 +24,14 @@
 			"mantine",
 			"OHLCV",
 			"OPENROUTER",
+			"qdrant",
 			"rerank",
 			"SARVAM",
 			"stockdb",
 			"stocksense",
 			"talib",
 			"timeperiod",
-			"venv",
-			"aclient"
+			"venv"
 		],
 		"editor.fontFamily": "'Monaspace Argon NF', monospace",
 		"ruff.format.preview": true,

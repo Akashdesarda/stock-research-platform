@@ -33,7 +33,7 @@ class SessionRenameRequest(BaseModel):
 
 agent_os = AgentOS(
     name="StockSense AI API",
-    version="0.1.1",
+    version="0.5.1",
     agents=ALL_AGENTS,
     teams=ALL_TEAMS,
     workflows=ALL_WORKFLOWS,

@@ -49,7 +49,7 @@ services:
   # 4. Stocksense AI
   stocksense-ai:
     image: ghcr.io/akashdesarda/stock-research-platform/stocksense-ai:latest
-    pull_policy: if_not_present
+    pull_policy: always
     ports:
       - "9000:9000"
     volumes:

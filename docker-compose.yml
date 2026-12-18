@@ -62,9 +62,9 @@ services:
       COMMON__QDRANT_URL: "http://qdrant"
     depends_on:
       stockdb-api:
-        condition: service_healthy
+        condition: service_started
       qdrant:
-        condition: service_healthy
+        condition: service_started
     tty: true
 
 volumes:

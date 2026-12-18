@@ -4060,7 +4060,7 @@ dev = [
 [[package]]
 name = "stocksense-core"
 version = "0.15.3"
-source = { git = "https://github.com/Akashdesarda/stock-research-platform.git?subdirectory=core#44dff42fc2c7efc2b8b865ea257228acee0a2536" }
+source = { git = "https://github.com/Akashdesarda/stock-research-platform.git?subdirectory=core#82c26b499513bf813612855593313e47db0a03e4" }
 dependencies = [
     { name = "httpx2" },
     { name = "numpy" },

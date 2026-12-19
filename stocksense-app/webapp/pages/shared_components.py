@@ -376,6 +376,7 @@ def chat_window(
     state: type[ChatMixin],
     *,
     session_agent_id: str,
+    session_type: str = "agent",
     empty_title: str | None = None,
     empty_description: str | None = None,
     example_prompts: list[str] | None = None,
@@ -413,7 +414,7 @@ def chat_window(
 
     return rx.box(
         rx.vstack(
-            _session_links(session_agent_id),
+            _session_links(session_agent_id, session_type=session_type),
             content,
             spacing="0",
             width="100%",

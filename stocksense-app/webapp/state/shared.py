@@ -1,11 +1,14 @@
+import asyncio
 import logging
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator
+from contextlib import asynccontextmanager
 from typing import Any, Literal
 
 import polars as pl
 import reflex as rx
 from agno.client import AgentOSClient
 from agno.run import agent as agent_event
+from agno.run import team as team_event
 from agno.run import workflow as workflow_event
 from httpx2 import AsyncClient, Timeout
 from stocksense.config import get_settings
@@ -149,13 +152,19 @@ class CommonMixin(rx.State, mixin=True):
         self.trace_steps = []
         self.steps_open = True
 
-    def _stockdb_client(self) -> AsyncClient:
-        """Return a configured httpx AsyncClient."""
-        return AsyncClient(
-            timeout=Timeout(connect=5, read=120, write=120, pool=10),
+    @asynccontextmanager
+    async def _stockdb_client(
+        self, *, read_timeout: float | None = 120
+    ) -> AsyncGenerator[AsyncClient]:
+        """Create and close a configured httpx2 AsyncClient."""
+        client = await asyncio.to_thread(
+            AsyncClient,
+            timeout=Timeout(connect=5, read=read_timeout, write=120, pool=10),
             follow_redirects=True,
-            base_url=f"{settings.common.base_url}:{settings.stockdb.port}/api",
+            base_url=f"{settings.stockdb.stockdb_url}:{settings.stockdb.port}/api",
         )
+        async with client:
+            yield client
 
 
 class TickerSelectionMixin(CommonMixin, mixin=True):
@@ -172,15 +181,24 @@ class TickerSelectionMixin(CommonMixin, mixin=True):
 
     @rx.var
     async def exchange_wise_index(self) -> dict:
-        async with self._stockdb_client() as client:
-            response = await client.get("/bulk/list-indexes")
-            return response.json()
+        try:
+            async with self._stockdb_client() as client:
+                response = await client.get("/bulk/list-indexes")
+                response.raise_for_status()
+                if not response.content:
+                    logger.warning("StockDB /bulk/list-indexes returned an empty body")
+                    return {}
+                payload = response.json()
+        except Exception:
+            logger.exception("Failed to fetch exchange-wise indexes from StockDB")
+            return {}
+        return payload if isinstance(payload, dict) else {}
 
     @rx.var
     async def available_index(self) -> list[str]:
-        _ = await self.exchange_wise_index
+        indexes = await self.exchange_wise_index
         # NOTE: self.selected_exchange comes from CommonMixin
-        return _.get(self.selected_exchange, [])
+        return indexes.get(self.selected_exchange) or []
 
     @rx.event
     async def set_exchange_dropdown(self, value: str):
@@ -356,6 +374,7 @@ class AgentRunMixin(rx.State, mixin=True):
     workflow_error: str = ""
 
     _active_agent_id: str = ""
+    _active_team_id: str = ""
     _active_workflow_id: str = ""
 
     @property
@@ -492,20 +511,72 @@ class AgentRunMixin(rx.State, mixin=True):
 
     async def stream_agent_run(
         self,
-        on_content: Callable[[agent_event.RunContentEvent], Awaitable[None]]
+        on_content: Callable[
+            [agent_event.RunContentEvent | team_event.RunContentEvent], Awaitable[None]
+        ]
         | None = None,
-        on_complete: Callable[[agent_event.RunCompletedEvent], Awaitable[None]]
+        on_complete: Callable[
+            [agent_event.RunCompletedEvent | team_event.RunCompletedEvent],
+            Awaitable[None],
+        ]
         | None = None,
         manage_lifecycle: bool = True,
         **kwargs,
     ):
+        team_id = kwargs.get("team_id")
+        agent_id = kwargs.get("agent_id")
+        is_team = bool(team_id)
+        component_id = team_id or agent_id or "unknown"
+        stream_events = (
+            self.ai_client.run_team_stream
+            if is_team
+            else self.ai_client.run_agent_stream
+        )
+        started_events = (
+            team_event.RunStartedEvent,
+            agent_event.RunStartedEvent,
+        )
+        tool_started_events = (
+            team_event.ToolCallStartedEvent,
+            agent_event.ToolCallStartedEvent,
+        )
+        tool_completed_events = (
+            team_event.ToolCallCompletedEvent,
+            agent_event.ToolCallCompletedEvent,
+        )
+        tool_error_events = (
+            team_event.ToolCallErrorEvent,
+            agent_event.ToolCallErrorEvent,
+        )
+        content_events = (
+            team_event.RunContentEvent,
+            agent_event.RunContentEvent,
+        )
+        cancelled_events = (
+            team_event.RunCancelledEvent,
+            agent_event.RunCancelledEvent,
+        )
+        error_events = (team_event.RunErrorEvent, agent_event.RunErrorEvent)
+        completed_events = (
+            team_event.RunCompletedEvent,
+            agent_event.RunCompletedEvent,
+        )
+
         async with self:
-            # Record the active agent id up front (always, regardless of lifecycle mode) so
-            # cancel_agent_run can target the right run even when manage_lifecycle=False.
+            # Record the active id up front so cancel can target the right run
+            # even when manage_lifecycle=False.
             self._record_step(
-                TraceStep(name=f"Running agent {kwargs['agent_id']}", icon="bot")
+                TraceStep(
+                    name=f"Running {'team' if is_team else 'agent'} {component_id}",
+                    icon="bot",
+                )
             )
-            self._active_agent_id = kwargs["agent_id"]
+            if is_team:
+                self._active_team_id = team_id
+                self._active_agent_id = ""
+            else:
+                self._active_agent_id = agent_id or ""
+                self._active_team_id = ""
 
             # manage_lifecycle=True: the mixin owns the generating state window (sets/resets + guards).
             # manage_lifecycle=False: the caller owns it (e.g. to wrap pre-stream work like cache lookup).
@@ -527,8 +598,39 @@ class AgentRunMixin(rx.State, mixin=True):
         try:
             completed = None
 
-            async for event in self.ai_client.run_agent_stream(**kwargs):
-                if isinstance(event, agent_event.RunStartedEvent):
+            async for event in stream_events(**kwargs):
+                is_member = is_team and (
+                    not isinstance(event, team_event.BaseTeamRunEvent)
+                    or event.team_id != team_id
+                    or bool(event.parent_run_id)
+                )
+                member_name = (
+                    getattr(event, "agent_name", None)
+                    or getattr(event, "agent_id", None)
+                    or getattr(event, "team_name", None)
+                    or getattr(event, "team_id", None)
+                    or "Unknown member"
+                )
+                trace_prefix = f"Member {member_name}: " if is_member else ""
+                if is_member:
+                    if isinstance(event, content_events):
+                        continue
+                    if isinstance(
+                        event,
+                        started_events + completed_events + cancelled_events + error_events,
+                    ):
+                        failed = isinstance(event, cancelled_events + error_events)
+                        async with self:
+                            self._record_step(
+                                TraceStep(
+                                    name=f"{trace_prefix}{event.event}",
+                                    icon="circle_x" if failed else "bot",
+                                    detail=str(event.content or "") if failed else "",
+                                    passed=not failed,
+                                )
+                            )
+                        continue
+                if isinstance(event, started_events):
                     async with self:
                         self.agent_run_id = event.run_id
                         self._record_step(
@@ -539,46 +641,45 @@ class AgentRunMixin(rx.State, mixin=True):
                             )
                         )
                         logger.debug(
-                            f"using model {event.model} for agent: {event.agent_id} with run_id: {self.agent_run_id}"
+                            f"using model {event.model} for {'team' if is_team else 'agent'}: {component_id} with run_id: {self.agent_run_id}"
                         )
                 # Tool calling events - guard against None tool
-                elif isinstance(event, agent_event.ToolCallStartedEvent):
+                elif isinstance(event, tool_started_events):
                     if event.tool and event.tool.tool_name:
                         async with self:
                             self._record_step(
                                 TraceStep(
-                                    name="Tool calling",
+                                    name=f"{trace_prefix}Tool calling",
                                     icon="hammer",
                                     detail=f"Tool: {event.tool.tool_name}",
                                 )
                             )
-                elif isinstance(event, agent_event.ToolCallCompletedEvent):
+                elif isinstance(event, tool_completed_events):
                     if event.tool and event.tool.tool_name:
                         async with self:
                             self._record_step(
                                 TraceStep(
-                                    name="Tool completed",
+                                    name=f"{trace_prefix}Tool completed",
                                     icon="circle_check_big",
                                     detail=f"Tool: {event.tool.tool_name}",
                                 )
                             )
-                elif isinstance(event, agent_event.ToolCallErrorEvent):
+                elif isinstance(event, tool_error_events):
                     if event.tool and event.tool.tool_name:
                         async with self:
                             self._record_step(
                                 TraceStep(
-                                    name="Tool error",
+                                    name=f"{trace_prefix}Tool error",
                                     icon="circle_x",
                                     detail=f"Tool: {event.tool.tool_name}",
                                     passed=False,
                                 )
                             )
-                # Content delta event
-                elif isinstance(event, agent_event.RunContentEvent):
+                elif isinstance(event, content_events):
                     if on_content:
                         await on_content(event)
                 # Cancellation event
-                elif isinstance(event, agent_event.RunCancelledEvent):
+                elif isinstance(event, cancelled_events):
                     async with self:
                         self._record_step(
                             TraceStep(
@@ -593,11 +694,11 @@ class AgentRunMixin(rx.State, mixin=True):
                         self._set_last_assistant_run_state(RunState.cancelled)
                     return
                 # Error event
-                elif isinstance(event, agent_event.RunErrorEvent):
+                elif isinstance(event, error_events):
                     async with self:
                         self._record_step(
                             TraceStep(
-                                name=f"Agent {kwargs['agent_id']} failed to generate",
+                                name=f"{'Team' if is_team else 'Agent'} {component_id} failed to generate",
                                 icon="bot",
                                 detail=f"Error: {event.content}",
                                 passed=False,
@@ -612,9 +713,11 @@ class AgentRunMixin(rx.State, mixin=True):
                         logger.error(f"Run error: {event.content}")
                     return
                 # Completion event
-                elif isinstance(event, agent_event.RunCompletedEvent):
+                elif isinstance(event, completed_events):
                     completed = event
-                    logger.debug(f"{completed.run_id} agent run completed successfully")
+                    logger.debug(
+                        f"{completed.run_id} {'team' if is_team else 'agent'} run completed successfully"
+                    )
 
             # processing the completion event
             if completed is None:
@@ -631,7 +734,8 @@ class AgentRunMixin(rx.State, mixin=True):
             async with self:
                 self._record_step(
                     TraceStep(
-                        name=f"Agent {kwargs['agent_id']} completed run", icon="bot"
+                        name=f"{'Team' if is_team else 'Agent'} {component_id} completed run",
+                        icon="bot",
                     )
                 )
                 self.run_state = RunState.completed.value
@@ -642,7 +746,7 @@ class AgentRunMixin(rx.State, mixin=True):
             async with self:
                 self._record_step(
                     TraceStep(
-                        name=f"Agent {kwargs['agent_id']} failed to generate",
+                        name=f"{'Team' if is_team else 'Agent'} {component_id} failed to generate",
                         icon="bot",
                         detail=f"Error: {e}",
                         passed=False,
@@ -672,10 +776,16 @@ class AgentRunMixin(rx.State, mixin=True):
             self._record_step(
                 TraceStep(name="Canceling agent run", icon="circle_minus", passed=False)
             )
-            await self.ai_client.cancel_agent_run(
-                agent_id=self._active_agent_id,
-                run_id=self.agent_run_id,
-            )
+            if self._active_team_id:
+                await self.ai_client.cancel_team_run(
+                    team_id=self._active_team_id,
+                    run_id=self.agent_run_id,
+                )
+            else:
+                await self.ai_client.cancel_agent_run(
+                    agent_id=self._active_agent_id,
+                    run_id=self.agent_run_id,
+                )
         except Exception as e:
             logger.error("Cancel request failed", exc_info=e)
             async with self:

@@ -210,6 +210,17 @@ def task() -> rx.Component:
                 _manual_fields(),
                 _auto_mode_notice(),
             ),
+            rx.cond(
+                TaskState.update_is_submitting,
+                rx.callout(
+                    "This may take several minutes. If the connection is lost, "
+                    "check StockDB logs before retrying.",
+                    icon="info",
+                    color_scheme="blue",
+                    width="100%",
+                ),
+                rx.fragment(),
+            ),
             *_submit_workflow(
                 on_click=TaskState.submit_update_data_task,
                 disabled=TaskState.update_is_submitting,

@@ -3,18 +3,19 @@ name = "stocksense-app"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
-requires-python = ">=3.13"
+requires-python = ">=3.14"
 dependencies = [
     "agno>=2.6.22",
     "fastapi>=0.139.0",
-    "httpx>=0.28.1",
+    "httpx2>=2.18.1",
     "reflex>=0.8.23",
     "reflex-enterprise>=0.4.2",
-    "stocksense-core[ai]",
+    "stocksense-core",
 ]
 
 [tool.uv.sources]
 stocksense-core = { git = "https://github.com/Akashdesarda/stock-research-platform.git", subdirectory = "core" }
+# stocksense-core = { path = "../core", editable = true }
 
 [tool.pyrefly]
 project-includes = ["**/*.py*", "**/*.ipynb"]

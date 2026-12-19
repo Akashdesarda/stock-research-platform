@@ -6,7 +6,6 @@ from reflex.event import EventType
 
 from webapp.components.inputs import dropdown_select, multi_select_dropdown
 from webapp.components.layout import (
-    form_field,
     refined_markdown,
     subsection_header,
     tooltip_external_link,
@@ -18,12 +17,17 @@ from webapp.types import RunState, TickerChoice, TraceStep
 def _index_based_ticker_selection(
     state: type[TickerSelectionMixin],
 ) -> rx.Component:
-    return dropdown_select(
-        label="Select Index",
-        options=state.available_index,
-        value=state.index_choice,
-        on_change=state.set_index_choice,
-        disabled=state.ticker_choice != TickerChoice.index.value,
+    return rx.vstack(
+        rx.text("Select Index", size="2", weight="medium"),
+        dropdown_select(
+            label="Select Index",
+            options=state.available_index,
+            value=state.index_choice,
+            on_change=state.set_index_choice,
+            disabled=state.ticker_choice != TickerChoice.index.value,
+            width="100%",
+        ),
+        spacing="1",
         width="100%",
     )
 
@@ -31,26 +35,32 @@ def _index_based_ticker_selection(
 def _desired_ticker_selection(
     state: type[TickerSelectionMixin],
 ) -> rx.Component:
-    return rx.cond(
-        state.desired_choice_as_multi_select,
-        multi_select_dropdown(
-            label="Ticker Symbols",
-            options=state.ticker_dropdown_list,
-            value=state.selected_ticker_dropdowns,
-            on_change=state.get_tickers_for_desired,
-            placeholder="Choose options",
-            disabled=state.ticker_choice != TickerChoice.desired.value,
-            width="100%",
+    return rx.vstack(
+        rx.text("Ticker Symbols", size="2", weight="medium"),
+        rx.cond(
+            state.desired_choice_as_multi_select,
+            multi_select_dropdown(
+                label=None,
+                options=state.ticker_dropdown_list,
+                value=state.selected_ticker_dropdowns,
+                on_change=state.get_tickers_for_desired,
+                placeholder="Choose options",
+                disabled=state.ticker_choice != TickerChoice.desired.value,
+                width="100%",
+                aria_label="Ticker Symbols",
+            ),
+            dropdown_select(
+                label="Ticker Symbols",
+                options=state.ticker_dropdown_list,
+                value=state.selected_ticker_dropdown,
+                on_change=state.get_tickers_for_desired,
+                placeholder="Choose options",
+                disabled=state.ticker_choice != TickerChoice.desired.value,
+                width="100%",
+            ),
         ),
-        dropdown_select(
-            label="Ticker Symbols",
-            options=state.ticker_dropdown_list,
-            value=state.selected_ticker_dropdown,
-            on_change=state.get_tickers_for_desired,
-            placeholder="Choose options",
-            disabled=state.ticker_choice != TickerChoice.desired.value,
-            width="100%",
-        ),
+        spacing="1",
+        width="100%",
     )
 
 
@@ -71,10 +81,10 @@ def ticker_selector(state: type[TickerSelectionMixin]) -> rx.Component:
     """
     return rx.vstack(
         subsection_header("Exchange and Ticker Selection"),
-        rx.hstack(
-            form_field(
-                label="Select Exchange",
-                control=dropdown_select(
+        rx.flex(
+            rx.vstack(
+                rx.text("Select Exchange", size="2", weight="medium"),
+                dropdown_select(
                     label="Select Exchange",
                     options=state.exchange_dropdown_list,
                     value=state.selected_exchange_dropdown,
@@ -82,12 +92,15 @@ def ticker_selector(state: type[TickerSelectionMixin]) -> rx.Component:
                     placeholder="Choose an exchange",
                     width="100%",
                 ),
+                spacing="1",
+                flex="1 1 220px",
+                min_width="0",
             ),
             rx.cond(
                 state.allow_ticker_choice,
-                form_field(
-                    label="Ticker Selection Mode",
-                    control=dropdown_select(
+                rx.vstack(
+                    rx.text("Ticker Selection Mode", size="2", weight="medium"),
+                    dropdown_select(
                         label="Ticker Selection Mode",
                         options=[i.value for i in TickerChoice],
                         value=state.ticker_choice,
@@ -95,20 +108,29 @@ def ticker_selector(state: type[TickerSelectionMixin]) -> rx.Component:
                         placeholder="Choose a mode",
                         width="100%",
                     ),
+                    spacing="1",
+                    flex="1 1 220px",
+                    min_width="0",
                 ),
                 rx.fragment(),
             ),
+            rx.box(
+                rx.match(
+                    state.ticker_choice,
+                    (TickerChoice.index.value, _index_based_ticker_selection(state)),
+                    (TickerChoice.desired.value, _desired_ticker_selection(state)),
+                    (TickerChoice.all.value, _all_ticker_selection()),
+                ),
+                flex="1 1 220px",
+                min_width="0",
+            ),
             width="100%",
-            spacing="4",
-        ),
-        rx.match(
-            state.ticker_choice,
-            (TickerChoice.index.value, _index_based_ticker_selection(state)),
-            (TickerChoice.desired.value, _desired_ticker_selection(state)),
-            (TickerChoice.all.value, _all_ticker_selection()),
+            wrap="wrap",
+            gap="0.75rem",
+            align="end",
         ),
         width="100%",
-        spacing="4",
+        spacing="2",
     )
 
 
@@ -227,14 +249,14 @@ def _user_bubble(content: str) -> rx.Component:
         rx.box(
             refined_markdown(
                 content,
+                chat=True,
             ),
-            background_color=rx.color("accent", 9),
-            color="white",
+            background_color=rx.color("accent", 3),
+            color=rx.color("accent", 12),
             border_radius="18px 18px 4px 18px",
-            padding="8px 14px",  # tighter than before
-            max_width="min(75%, 520px)",  # bubble hugs content, capped
+            padding="10px 16px",
+            max_width="min(85%, 620px)",
             width="fit-content",
-            box_shadow="0 1px 2px rgb(0 0 0 / 0.15)",
             style={"word_wrap": "break-word", "white_space": "pre-wrap"},
         ),
         justify="end",
@@ -255,8 +277,39 @@ def _assistant_bubble(state: type[ChatMixin], msg, index) -> rx.Component:
         rx.vstack(
             inline_steps(state, msg, index),
             rx.box(
-                refined_markdown(msg.content),
+                refined_markdown(msg.content, chat=True),
                 width="100%",
+            ),
+            rx.cond(
+                msg.run_state == RunState.generating.value,
+                rx.hstack(
+                    rx.spinner(size="1"),
+                    rx.text(
+                        rx.cond(
+                            msg.content == "", "Preparing response...", "Generating..."
+                        ),
+                        size="1",
+                        color=rx.color("gray", 11),
+                    ),
+                    spacing="2",
+                    align="center",
+                    role="status",
+                ),
+                rx.cond(
+                    (msg.run_state == RunState.cancelled.value)
+                    | (msg.run_state == RunState.error.value),
+                    rx.text(
+                        rx.cond(
+                            msg.run_state == RunState.cancelled.value,
+                            "Generation stopped",
+                            "Generation failed",
+                        ),
+                        size="1",
+                        color=rx.color("gray", 11),
+                        role="status",
+                    ),
+                    rx.fragment(),
+                ),
             ),
             spacing="2",
             align="start",
@@ -376,6 +429,7 @@ def chat_window(
     state: type[ChatMixin],
     *,
     session_agent_id: str,
+    session_type: str = "agent",
     empty_title: str | None = None,
     empty_description: str | None = None,
     example_prompts: list[str] | None = None,
@@ -388,11 +442,11 @@ def chat_window(
             lambda msg, i: _chat_bubble(state, msg, i),
         ),
         width="100%",
-        max_width="768px",  # readable column
+        max_width="840px",
         margin="0 auto",
         padding_x="16px",
         padding_y="24px",
-        spacing="6",  # gap between turns
+        spacing="6",
     )
 
     content = (
@@ -413,7 +467,7 @@ def chat_window(
 
     return rx.box(
         rx.vstack(
-            _session_links(session_agent_id),
+            _session_links(session_agent_id, session_type=session_type),
             content,
             spacing="0",
             width="100%",
@@ -503,7 +557,7 @@ def chat_input(
                 ),
             ),
             width="100%",
-            max_width="768px",
+            max_width="840px",
             align_items="center",
             bg=rx.color("gray", 2),
             border=f"1px solid {rx.color('gray', 5)}",

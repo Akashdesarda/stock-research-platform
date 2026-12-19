@@ -597,7 +597,7 @@ def _h(size, mt, mb):
     )
 
 
-def refined_markdown(content, **props) -> rx.Component:
+def refined_markdown(content, *, chat: bool = False, **props) -> rx.Component:
     _cell_border = f"1px solid {rx.color('gray', 5)}"
     markdown_component_map = {
         # markdown header support
@@ -613,11 +613,16 @@ def refined_markdown(content, **props) -> rx.Component:
             text,
             margin_bottom="0.75em",
             line_height="1.7",
-            size="2",
-            weight="regular",
+            size="3" if chat else "2",
+            weight="light" if chat else "regular",
         ),
         "li": lambda text: rx.list_item(
-            rx.text(text, size="2", weight="regular", line_height="1.6"),
+            rx.text(
+                text,
+                size="3" if chat else "2",
+                weight="light" if chat else "regular",
+                line_height="1.6",
+            ),
             margin_bottom="0.35em",
         ),
         "ul": lambda items: rx.list.unordered(
@@ -644,7 +649,12 @@ def refined_markdown(content, **props) -> rx.Component:
         # markdown quote support
         "a": lambda text, **props: rx.link(text, **props, color_scheme="blue"),
         "blockquote": lambda text: rx.box(
-            rx.text(text, size="2", weight="regular", color=rx.color("gray", 11)),
+            rx.text(
+                text,
+                size="2",
+                weight="light" if chat else "regular",
+                color=rx.color("gray", 11),
+            ),
             border_left=f"3px solid {rx.color('accent', 7)}",
             padding_left="1em",
             margin_y="0.75em",
@@ -669,7 +679,7 @@ def refined_markdown(content, **props) -> rx.Component:
             },
         ),
         "td": lambda text: rx.table.cell(
-            rx.text(text, size="1", weight="regular"),
+            rx.text(text, size="1", weight="light" if chat else "regular"),
             style={
                 "border_right": _cell_border,  # vertical column separator
             },

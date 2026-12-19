@@ -6,6 +6,7 @@ import polars as pl
 from deltalake import DeltaTable
 from fastapi import APIRouter, HTTPException, Path, status
 from pipeline.ticker_history_data_download import (
+    TickerHistoryDownloadError,
     download_ticker_history,
     prepare_history_download,
 )
@@ -91,12 +92,17 @@ async def daily_ticker_history_download(
         # Trigger the download task for all tickers in the exchange
         # REVIEW - IF we dont want to wait for result here, then fastapi background task should be used
         # background_tasks.add_task(download_ticker_history, exchange=task_input.exchange)
-        if task_input.download_mode == TickerHistoryDownloadMode.incremental:
-            return await download_ticker_history(exchange=task_input.exchange)
-        if task_input.download_mode == TickerHistoryDownloadMode.full:
-            return await download_ticker_history(
-                exchange=task_input.exchange, full_download=True
-            )
+        try:
+            if task_input.download_mode == TickerHistoryDownloadMode.incremental:
+                return await download_ticker_history(exchange=task_input.exchange)
+            if task_input.download_mode == TickerHistoryDownloadMode.full:
+                return await download_ticker_history(
+                    exchange=task_input.exchange, full_download=True
+                )
+        except TickerHistoryDownloadError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)
+            ) from exc
     elif task_input.task_mode == TaskMode.manual:
         # SECTION 2.1 - Manual mode with full data history download
         if task_input.download_mode == TickerHistoryDownloadMode.full:

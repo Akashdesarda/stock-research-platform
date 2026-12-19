@@ -20,6 +20,10 @@ logger = logging.getLogger("stocksense")
 settings = get_settings()
 
 
+class TickerHistoryDownloadError(Exception):
+    """Some ticker-history batches failed after any successful batches were merged."""
+
+
 def calculate_batches(n: int, batch_size: int) -> int:
     """
     Returns the total number of batches required to process 'n' items
@@ -229,6 +233,7 @@ async def download_ticker_history(
 
     # running batch job
     batched_data = []
+    failed_batches = 0
     no_of_batches = calculate_batches(tickers.height, batch_size=batch_size)
     for batch in track(
         range(no_of_batches),
@@ -255,19 +260,29 @@ async def download_ticker_history(
             try:
                 if use_max:
                     batched_data.append(
-                        download_entire_ticker_history(exchange, batch_tickers)
+                        await asyncio.to_thread(
+                            download_entire_ticker_history, exchange, batch_tickers
+                        )
                     )
                 else:
                     assert oldest_date is not None
                     batched_data.append(
-                        download_specific_date_ticker_history(
-                            exchange, batch_tickers, oldest_date
+                        await asyncio.to_thread(
+                            download_specific_date_ticker_history,
+                            exchange,
+                            batch_tickers,
+                            oldest_date,
                         )
                     )
             except Exception:
+                failed_batches += 1
                 logger.exception(f"batch {batch} failed, skipping: {batch_tickers}")
 
     if not batched_data:
+        if failed_batches:
+            raise TickerHistoryDownloadError(
+                f"{failed_batches} ticker-history batch(es) failed; no data was merged."
+            )
         logger.warning("no data downloaded, nothing to merge")
         return {}
 
@@ -275,12 +290,17 @@ async def download_ticker_history(
     logger.info("downloading complete of ticker history data")
 
     # merging data into respective deltalake table
-    result = ticker_history_table.merge(
-        await complete_ticker_history_data.collect_async()
+    result = await asyncio.to_thread(
+        ticker_history_table.merge, await complete_ticker_history_data.collect_async()
     )
     logger.info(
         f"successfully merged data into {ticker_history_table.db_path} with following result: {result}"
     )
+    if failed_batches:
+        raise TickerHistoryDownloadError(
+            f"{failed_batches} ticker-history batch(es) failed; "
+            "successful batches were merged. Check StockDB logs before retrying."
+        )
     return result
 
 

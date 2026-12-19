@@ -1,4 +1,6 @@
+import asyncio
 import logging
+import threading
 from datetime import date, datetime, time, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -90,6 +92,114 @@ async def test_incremental_download_uses_oldest_latest_date_and_backfills_new_ti
     assert history.filter(
         (pl.col("ticker") == "AAA") & (pl.col("date") == datetime(2024, 1, 4))
     ).get_column("close").to_list() == [40.0]
+
+
+@pytest.mark.asyncio
+async def test_download_and_merge_run_outside_event_loop(history_tables, monkeypatch):
+    loop = asyncio.get_running_loop()
+    started = asyncio.Event()
+    release = threading.Event()
+    loop_thread = threading.get_ident()
+    worker_threads = []
+    original_merge = StockDataDB.merge
+
+    def download(exchange, tickers):
+        worker_threads.append(threading.get_ident())
+        loop.call_soon_threadsafe(started.set)
+        if not release.wait(timeout=5):
+            raise TimeoutError("Download was not released")
+        return pl.LazyFrame({
+            "date": [datetime(2020, 1, 1)],
+            "ticker": ["NEW"],
+            "company": ["New"],
+            "close": pl.Series([10.0], dtype=pl.Float32),
+        })
+
+    def merge(table, data):
+        worker_threads.append(threading.get_ident())
+        return original_merge(table, data)
+
+    monkeypatch.setattr(pipeline, "download_entire_ticker_history", download)
+    monkeypatch.setattr(StockDataDB, "merge", merge)
+    task = asyncio.create_task(
+        pipeline.download_ticker_history(StockExchange.nse, full_download=True)
+    )
+    try:
+        await asyncio.wait_for(started.wait(), timeout=2)
+        assert not task.done()
+    finally:
+        release.set()
+    await task
+
+    assert len(worker_threads) == 2
+    assert all(thread != loop_thread for thread in worker_threads)
+
+
+@pytest.mark.asyncio
+async def test_failed_batches_are_reported_after_successful_batches_are_merged(
+    history_tables, monkeypatch
+):
+    def fail_download(exchange, tickers):
+        raise RuntimeError("Yahoo unavailable")
+
+    def incremental_download(exchange, tickers, start):
+        return pl.LazyFrame({
+            "date": [datetime(2024, 1, 4)],
+            "ticker": ["AAA"],
+            "company": ["A"],
+            "close": pl.Series([40.0], dtype=pl.Float32),
+        })
+
+    monkeypatch.setattr(pipeline, "download_entire_ticker_history", fail_download)
+    monkeypatch.setattr(
+        pipeline, "download_specific_date_ticker_history", incremental_download
+    )
+
+    with pytest.raises(
+        pipeline.TickerHistoryDownloadError, match="successful batches were merged"
+    ):
+        await pipeline.download_ticker_history(StockExchange.nse)
+
+    history = StockDataDB(history_tables / "ticker_history").table_data.collect()
+    assert history.filter(
+        (pl.col("ticker") == "AAA") & (pl.col("date") == datetime(2024, 1, 4))
+    ).get_column("close").to_list() == [40.0]
+
+
+@pytest.mark.asyncio
+async def test_all_failed_batches_report_that_nothing_was_merged(
+    history_tables, monkeypatch
+):
+    def fail_download(*args):
+        raise RuntimeError("Yahoo unavailable")
+
+    monkeypatch.setattr(pipeline, "download_entire_ticker_history", fail_download)
+    monkeypatch.setattr(
+        pipeline, "download_specific_date_ticker_history", fail_download
+    )
+
+    with pytest.raises(pipeline.TickerHistoryDownloadError, match="no data was merged"):
+        await pipeline.download_ticker_history(StockExchange.nse)
+
+
+@pytest.mark.asyncio
+async def test_download_batch_failure_returns_error_response(monkeypatch):
+    monkeypatch.setattr(
+        ops,
+        "prepare_history_download",
+        AsyncMock(return_value=(None, None, None, set())),
+    )
+    monkeypatch.setattr(
+        ops,
+        "download_ticker_history",
+        AsyncMock(side_effect=pipeline.TickerHistoryDownloadError("Download failed")),
+    )
+
+    with pytest.raises(ops.HTTPException) as exc:
+        await ops.daily_ticker_history_download(TaskTickerHistoryDownloadInput())
+
+    assert exc.value.status_code == 502
+    assert exc.value.detail == "Download failed"
 
 
 @pytest.mark.asyncio

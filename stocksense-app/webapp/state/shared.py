@@ -308,6 +308,7 @@ class ChatMixin(rx.State, mixin=True):
             content=msg.content,
             steps=msg.steps,
             steps_open=not msg.steps_open,
+            run_state=msg.run_state,
         )
 
     def _record_step(self, step: TraceStep):

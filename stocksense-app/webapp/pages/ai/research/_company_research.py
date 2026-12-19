@@ -51,9 +51,10 @@ def company_research_component() -> rx.Component:
                 "Select a ticker and start research, then ask follow-up questions here."
             ),
         ),
-        # chat input (only after first summary exists)
+        # chat input
         rx.cond(
-            CompanyResearchState.summary_result != "",
+            (CompanyResearchState.summary_result != "")
+            | (CompanyResearchState.run_state == RunState.generating.value),
             chat_input(
                 CompanyResearchState,
                 on_submit=CompanyResearchState.generate_answer,

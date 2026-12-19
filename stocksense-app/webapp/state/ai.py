@@ -3,10 +3,14 @@ import logging
 import uuid
 
 import reflex as rx
-from agno.run.agent import RunCompletedEvent, RunContentEvent
+from agno.db.base import SessionType
+from agno.run.agent import RunCompletedEvent as AgentRunCompletedEvent
+from agno.run.agent import RunContentEvent as AgentRunContentEvent
+from agno.run.team import RunCompletedEvent as TeamRunCompletedEvent
+from agno.run.team import RunContentEvent as TeamRunContentEvent
 
 from webapp.state.shared import AgentRunMixin, ChatMixin, Message, TickerSelectionMixin
-from webapp.types import RunState, TickerChoice
+from webapp.types import RunState, TickerChoice, TraceStep
 
 logger = logging.getLogger("stocksense")
 
@@ -14,9 +18,11 @@ logger = logging.getLogger("stocksense")
 # NOTE - ChatMixin must be first so _record_step attaches agent trace steps to the assistant message
 # (inline_steps). TickerSelectionMixin brings in CommonMixin._record_step via inheritance; listing
 # it before ChatMixin would shadow ChatMixin and break the per-message timeline
-class CompanySummaryState(ChatMixin, TickerSelectionMixin, AgentRunMixin, rx.State):
+class CompanyResearchState(ChatMixin, TickerSelectionMixin, AgentRunMixin, rx.State):
     """State for the company summary research tool"""
 
+    trace_steps: list[TraceStep] = []
+    messages: list[Message] = []
     summary_result: str = ""
     run_state: str = RunState.idle.value
     # since the research work for single company, allowing only single ticker to be selected.
@@ -47,7 +53,7 @@ class CompanySummaryState(ChatMixin, TickerSelectionMixin, AgentRunMixin, rx.Sta
         if (self.run_state == RunState.generating.value) or not self.selected_ticker:
             return
 
-        prompt = f"Generate company summary for {self.selected_ticker[0]} in the {self.selected_exchange} exchange"
+        prompt = f"Research {self.selected_ticker[0]} on the {self.selected_exchange} exchange"
         exchange, ticker = self.selected_exchange, self.selected_ticker[0]
         new_session = (exchange != self.last_summary_exchange) or (
             ticker != self.last_summary_ticker
@@ -71,7 +77,7 @@ class CompanySummaryState(ChatMixin, TickerSelectionMixin, AgentRunMixin, rx.Sta
 
         # manage_lifecycle=True: AgentRunMixin owns busy flag, status, steps, error handling, UI reset
         await self.stream_agent_run(
-            agent_id="company-summary",
+            team_id="company-research",
             message=prompt,
             session_id=session_id,
             dependencies=(
@@ -84,9 +90,9 @@ class CompanySummaryState(ChatMixin, TickerSelectionMixin, AgentRunMixin, rx.Sta
 
         if new_session:
             # rename the session in the background with best effort fire-and-forget
-            return CompanySummaryState.rename_session(
+            return CompanyResearchState.rename_session(
                 session_id,
-                f"Company Summary: {ticker} on {exchange}",
+                f"Company Research: {ticker} on {exchange}",
             )
 
     @rx.event(background=True)
@@ -96,6 +102,7 @@ class CompanySummaryState(ChatMixin, TickerSelectionMixin, AgentRunMixin, rx.Sta
             await self.ai_client.rename_session(
                 session_id=session_id,
                 session_name=session_name,
+                session_type=SessionType.TEAM,
             )
             logger.debug(f"renamed company summary session {session_id}")
 
@@ -119,7 +126,7 @@ class CompanySummaryState(ChatMixin, TickerSelectionMixin, AgentRunMixin, rx.Sta
         # Reuse the exact session generate_summary created earlier (no dependencies:
         # exchange/ticker already live in the agent's session_state).
         await self.stream_agent_run(
-            agent_id="company-summary",
+            team_id="company-research",
             message=prompt,
             session_id=session_id,
             on_content=self._on_content,
@@ -127,13 +134,15 @@ class CompanySummaryState(ChatMixin, TickerSelectionMixin, AgentRunMixin, rx.Sta
             manage_lifecycle=True,
         )
 
-    async def _on_content(self, event: RunContentEvent):
+    async def _on_content(self, event: AgentRunContentEvent | TeamRunContentEvent):
         """Append each text delta to the streaming assistant message."""
         async with self:
             # assigning inline steps to last assistant message
             self._update_last_assistant(append_content=event.content or "")
 
-    async def _on_summary_completed(self, completed: RunCompletedEvent):
+    async def _on_summary_completed(
+        self, completed: AgentRunCompletedEvent | TeamRunCompletedEvent
+    ):
         async with self:
             # RunCompletedEvent.content is the full accumulated text; use it as the
             # authoritative final value for the streaming assistant message.
@@ -141,9 +150,11 @@ class CompanySummaryState(ChatMixin, TickerSelectionMixin, AgentRunMixin, rx.Sta
             # assigning inline steps to last assistant message
             self._update_last_assistant(content=final)
             self.summary_result = final
-            self.agent_status_message = "Company summary generated"
+            self.agent_status_message = "Company research ready"
 
-    async def _on_qa_completed(self, completed: RunCompletedEvent):
+    async def _on_qa_completed(
+        self, completed: AgentRunCompletedEvent | TeamRunCompletedEvent
+    ):
         async with self:
             # RunCompletedEvent.content is the full accumulated text; use it as the
             # authoritative final value for the streaming assistant message.

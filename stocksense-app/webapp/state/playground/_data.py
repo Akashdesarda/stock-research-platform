@@ -33,6 +33,8 @@ POLARS_AG_GRID_FILTER_MAP = {
 class DataState(AgentRunMixin, TickerSelectionMixin, rx.State):
     """State for the Playground → Data page (manual + AI workflows)."""
 
+    trace_steps: list[TraceStep] = []
+
     # Manual form fields
     interval: str = DataInterval.ONE_DAY.value
     period: str = DataPeriod.SIX_MONTHS.value

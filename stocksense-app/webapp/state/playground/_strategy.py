@@ -316,6 +316,9 @@ class StrategyDiscoveryState(TickerSelectionMixin, AgentRunMixin, rx.State):
 class StrategyAIState(ChatMixin, TickerSelectionMixin, AgentRunMixin, rx.State):
     """State for multi-turn strategy-selector chat (no pre-chat bootstrap step)"""
 
+    trace_steps: list[TraceStep] = []
+    messages: list[Message] = []
+
     # Conversational AI interface for strategy discovery - maintains session state
     # across multiple turns so the agent remembers context from previous questions
     run_state: str = RunState.idle.value
@@ -399,6 +402,8 @@ class StrategyAIState(ChatMixin, TickerSelectionMixin, AgentRunMixin, rx.State):
 
 class ApplyStrategyState(TickerSelectionMixin, AgentRunMixin, rx.State):
     """State for apply strategy"""
+
+    trace_steps: list[TraceStep] = []
 
     # Selection state
     select_dataset_dropdown: str = ""

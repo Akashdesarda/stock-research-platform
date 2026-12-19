@@ -1,5 +1,5 @@
 import reflex as rx
-from httpx import AsyncClient
+from httpx2 import AsyncClient
 from stocksense.config import get_settings
 
 from .shared import CommonMixin

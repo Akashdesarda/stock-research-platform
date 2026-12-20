@@ -64,6 +64,8 @@ text_to_sql = Agent(
         "text_to_sql", "instructions", columns=get_history_table_columns()
     ),
     use_instruction_tags=True,
+    db=async_sqlite_db,
+    add_history_to_context=True,
     dependencies={"exchange": "nse"},  # default dependency
     add_dependencies_to_context=True,
     output_schema=TextToSQLOutput,
@@ -116,7 +118,6 @@ strategy_selector = Agent(
     name="Strategy Chat agent",
     id="strategy-selector",
     description=pm.get_prompt("strategy_selector", "description"),
-    db=async_sqlite_db,
     model=get_model(
         settings.ai.strategy_selector_model,
         settings.get_model_api_keys(settings.ai.strategy_selector_model),
@@ -124,7 +125,7 @@ strategy_selector = Agent(
     ),
     instructions=get_strategy_selection_instruction,
     use_instruction_tags=True,
-    cache_session=True,
+    db=async_sqlite_db,
     add_history_to_context=True,
     # Cap history so older fully-formatted answers stop acting as few-shot
     # examples that make the agent repeat the report structure every turn.
@@ -144,7 +145,6 @@ strategy_resolver = Agent(
     name="Strategy resolver agent",
     id="strategy-resolver",
     description=pm.get_prompt("strategy_selector", "description"),
-    db=async_sqlite_db,
     model=get_model(
         settings.ai.strategy_selector_model,
         settings.get_model_api_keys(settings.ai.strategy_selector_model),
@@ -195,9 +195,10 @@ company_summary_member = Agent(
         prompt_cache_key="company-summary",
     ),
     instructions=pm.get_prompt("company_summary", "instructions"),
-    stream=True,
-    markdown=True,
     use_instruction_tags=True,
+    db=async_sqlite_db,
+    add_history_to_context=True,
+    add_session_state_to_context=True,
     tools=[
         StockDBTools(
             include_tools=[
@@ -207,10 +208,10 @@ company_summary_member = Agent(
             ]
         ),
     ],
-    add_session_state_to_context=True,
-    add_history_to_context=True,
     num_history_runs=5,
     tool_call_limit=8,
+    stream=True,
+    markdown=True,
     debug_mode=True,
 )
 
@@ -227,16 +228,17 @@ company_web_research_member = Agent(
         prompt_cache_key="company-web-research",
     ),
     instructions=pm.get_prompt("company_web_research", "instructions"),
-    stream=True,
-    markdown=True,
     use_instruction_tags=True,
-    tools=[WeightedWebSearchTool()],
+    db=async_sqlite_db,
+    add_history_to_context=True,
     add_session_state_to_context=True,
     add_datetime_to_context=True,
     timezone_identifier="Asia/Kolkata",
-    add_history_to_context=True,
+    tools=[WeightedWebSearchTool()],
     num_history_runs=5,
     tool_call_limit=8,
+    stream=True,
+    markdown=True,
     debug_mode=True,
 )
 
@@ -253,9 +255,12 @@ company_financial_health_member = Agent(
         prompt_cache_key="company-financial-health",
     ),
     instructions=pm.get_prompt("company_financial_health", "instructions"),
-    stream=True,
-    markdown=True,
     use_instruction_tags=True,
+    db=async_sqlite_db,
+    add_history_to_context=True,
+    add_session_state_to_context=True,
+    num_history_runs=5,
+    tool_call_limit=8,
     tools=[
         StockDBTools(
             include_tools=[
@@ -271,11 +276,9 @@ company_financial_health_member = Agent(
             ]
         ),
     ],
-    add_session_state_to_context=True,
     add_datetime_to_context=True,
     timezone_identifier="Asia/Kolkata",
-    add_history_to_context=True,
-    num_history_runs=5,
-    tool_call_limit=8,
+    stream=True,
+    markdown=True,
     debug_mode=True,
 )

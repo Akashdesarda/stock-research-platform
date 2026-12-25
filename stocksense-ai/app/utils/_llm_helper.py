@@ -110,4 +110,6 @@ def resolve_model(
         model_name=model_name,
         api_key=settings.get_model_api_keys(model_name),
         base_url=settings.get_model_base_url(model_name),
+        prompt_cache=True,
+        prompt_cache_key=default_setting,
     )

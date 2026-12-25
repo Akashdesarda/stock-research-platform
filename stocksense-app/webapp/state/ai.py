@@ -9,7 +9,13 @@ from agno.run.agent import RunContentEvent as AgentRunContentEvent
 from agno.run.team import RunCompletedEvent as TeamRunCompletedEvent
 from agno.run.team import RunContentEvent as TeamRunContentEvent
 
-from webapp.state.shared import AgentRunMixin, ChatMixin, Message, TickerSelectionMixin
+from webapp.state.shared import (
+    AgentRunMixin,
+    ChatMixin,
+    Message,
+    TickerSelectionMixin,
+    settings,
+)
 from webapp.types import RunState, TickerChoice, TraceStep
 
 logger = logging.getLogger("stocksense")
@@ -79,6 +85,10 @@ class CompanyResearchState(ChatMixin, TickerSelectionMixin, AgentRunMixin, rx.St
         await self.stream_agent_run(
             team_id="company-research",
             message=prompt,
+            factory_input={
+                "leader_model": settings.ai.company_research_leader_model,
+                "member_model": settings.ai.company_research_member_model,
+            },
             session_id=session_id,
             dependencies=(
                 {"exchange": exchange, "ticker": ticker} if new_session else {}
@@ -128,6 +138,10 @@ class CompanyResearchState(ChatMixin, TickerSelectionMixin, AgentRunMixin, rx.St
         await self.stream_agent_run(
             team_id="company-research",
             message=prompt,
+            factory_input={
+                "leader_model": settings.ai.company_research_leader_model,
+                "member_model": settings.ai.company_research_member_model,
+            },
             session_id=session_id,
             on_content=self._on_content,
             on_complete=self._on_qa_completed,

@@ -464,8 +464,7 @@ class AgentRunMixin(rx.State, mixin=True):
         """Yield step outputs depth-first, including Parallel nested children."""
         for step in step_results or []:
             yield step
-            nested = cls._step_attr(step, "steps") or []
-            if nested:
+            if nested := cls._step_attr(step, "steps") or []:
                 yield from cls._iter_step_outputs(nested)
 
     def _workflow_failure_message(
@@ -506,9 +505,7 @@ class AgentRunMixin(rx.State, mixin=True):
                 continue
             failures.append(f"{step_name}: {detail}")
 
-        if not failures:
-            return summary
-        return f"{summary}\n" + "\n".join(failures)
+        return f"{summary}\n" + "\n".join(failures) if failures else summary
 
     async def stream_agent_run(
         self,
@@ -618,7 +615,10 @@ class AgentRunMixin(rx.State, mixin=True):
                         continue
                     if isinstance(
                         event,
-                        started_events + completed_events + cancelled_events + error_events,
+                        started_events
+                        + completed_events
+                        + cancelled_events
+                        + error_events,
                     ):
                         failed = isinstance(event, cancelled_events + error_events)
                         async with self:

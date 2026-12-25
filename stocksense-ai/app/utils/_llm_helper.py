@@ -1,6 +1,7 @@
 from agno.models.base import Model
 from headroom import HeadroomConfig, HeadroomMode
 from headroom.integrations.agno import HeadroomAgnoModel
+from stocksense.config import get_settings
 
 
 class FixedHeadroomAgnoModel(HeadroomAgnoModel):
@@ -95,4 +96,18 @@ def get_model(
     raise ValueError(
         f"Unsupported provider '{provider}'. "
         f"If it is OpenAI-compatible, please provide a base_url."
+    )
+
+
+def resolve_model(
+    default_setting: str,
+    override: str | None = None,
+) -> Model:
+    settings = get_settings()
+    model_name = override or getattr(settings.ai, default_setting)
+
+    return get_model(
+        model_name=model_name,
+        api_key=settings.get_model_api_keys(model_name),
+        base_url=settings.get_model_base_url(model_name),
     )

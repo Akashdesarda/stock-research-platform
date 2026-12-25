@@ -3,7 +3,7 @@ from pathlib import Path
 from agno.db.sqlite import AsyncSqliteDb, SqliteDb
 from stocksense.config import get_settings
 
-from ._llm_helper import get_model
+from ._llm_helper import get_model, resolve_model
 
 settings = get_settings()
 
@@ -24,9 +24,10 @@ async_sqlite_db = AsyncSqliteDb(
 )
 
 __all__ = [
-    # "async_postgres_db",
     "async_sqlite_db",
-    "get_model",
+    # "async_postgres_db",
     # "postgres_db",
+    "get_model",
+    "resolve_model",
     "sqlite_db",
 ]

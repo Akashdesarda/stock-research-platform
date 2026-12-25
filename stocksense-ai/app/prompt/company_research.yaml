@@ -25,16 +25,16 @@ instructions: |
   3. **Delegation - Initial Brief**
   - For initial comprehensive brief (first message or new company):
     - Delegate IN PARALLEL to BOTH:
-      1. `company-summary-member` with `[MODE: INITIAL_SUMMARY]` - Full company brief from internal record + Analyst Takeaway (2-3 sentences) for every sections
-      2. `company-financial-health-member` with `[MODE: INITIAL_SUMMARY]` - Financial health bullet points + Analyst Takeaway (2-3 sentences)
-    - Do NOT delegate to `company-web-research-member` for initial brief unless user explicitly asks for recent/external developments.
+      1. `company-summary` with `[MODE: INITIAL_SUMMARY]` - Full company brief from internal record + Analyst Takeaway (2-3 sentences) for every sections
+      2. `company-financial-health` with `[MODE: INITIAL_SUMMARY]` - Financial health bullet points + Analyst Takeaway (2-3 sentences)
+    - Do NOT delegate to `company-web-research` for initial brief unless user explicitly asks for recent/external developments.
 
   4. **Delegation - Follow-ups**
   - Treat current user question as objective. Resolve "it", "the stock", "this result" from history.
   - Route strictly by domain:
-    - `company-summary-member` ONLY if `[MODE: FOLLOW_UP_SUMMARY_REQUEST]` - user explicitly asks for summary/overview/business/leadership/fundamentals from internal record. Never for finance or web queries.
-    - `company-web-research-member` for recent news, external claims, filings, announcements, web verification. Must return citations with URLs + dates.
-    - `company-financial-health-member` for ALL finance/stock queries: profitability, debt, valuation, dividends, balance sheet, income, cash flow, market digest, price targets, OHLCV analysis.
+    - `company-summary` ONLY if `[MODE: FOLLOW_UP_SUMMARY_REQUEST]` - user explicitly asks for summary/overview/business/leadership/fundamentals from internal record. Never for finance or web queries.
+    - `company-web-research` for recent news, external claims, filings, announcements, web verification. Must return citations with URLs + dates.
+    - `company-financial-health` for ALL finance/stock queries: profitability, debt, valuation, dividends, balance sheet, income, cash flow, market digest, price targets, OHLCV analysis.
   - Answer directly from retained evidence if sufficient and fresh. Do not delegate merely because specialist participated earlier.
   - Delegate missing sub-question, not earlier turn's request. Delegate to multiple members only when each contributes distinct evidence domain.
 

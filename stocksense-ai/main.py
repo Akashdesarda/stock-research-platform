@@ -4,9 +4,9 @@ from agno.client.os import AgentOSClient, SessionType
 from agno.os import AgentOS
 from agno.os.settings import AgnoAPISettings
 from agno.run import RunStatus
-from app.agents import AGENTS_BY_ID, ALL_AGENTS
+from app.agents._definitions import AGENT_FACTORIES
 from app.skills.knowledge import company_annual_reports_kb_ingest
-from app.teams import ALL_TEAMS
+from app.teams._definitions import TEAM_FACTORIES
 from app.utils import async_sqlite_db
 from app.workflows import ALL_WORKFLOWS
 from fastapi.staticfiles import StaticFiles
@@ -34,8 +34,8 @@ class SessionRenameRequest(BaseModel):
 agent_os = AgentOS(
     name="StockSense AI API",
     version="0.5.1",
-    agents=ALL_AGENTS,
-    teams=ALL_TEAMS,
+    agents=AGENT_FACTORIES,
+    teams=TEAM_FACTORIES,
     workflows=ALL_WORKFLOWS,
     knowledge=[company_annual_reports_kb_ingest],
     db=async_sqlite_db,
@@ -80,35 +80,6 @@ async def rename_session(request: SessionRenameRequest) -> dict[str, str]:
         session_type=request.session_type,
     )
     return {"message": f"session renamed successfully as: {response.content['title']}"}
-
-
-@app.get("/debug/headroom-savings", tags=["Debug"])
-def headroom_savings() -> dict:
-    """Return Headroom token-savings metrics for each agent (process lifetime)."""
-    out: dict[str, dict] = {}
-    for name, agent in AGENTS_BY_ID.items():
-        model = agent.model
-        if model is None or not hasattr(model, "get_savings_summary"):
-            out[name] = {"error": "model is not Headroom-wrapped"}
-            continue
-        metrics_history = getattr(model, "metrics_history", [])
-        out[name] = {
-            "summary": model.get_savings_summary(),
-            "history": [
-                {
-                    "request_id": m.request_id,
-                    "timestamp": m.timestamp.isoformat(),
-                    "tokens_before": m.tokens_before,
-                    "tokens_after": m.tokens_after,
-                    "tokens_saved": m.tokens_saved,
-                    "savings_percent": m.savings_percent,
-                    "transforms_applied": m.transforms_applied,
-                    "model": m.model,
-                }
-                for m in metrics_history
-            ],
-        }
-    return out
 
 
 if __name__ == "__main__":

@@ -256,6 +256,7 @@ AGENT_SPECS = {
                 include_tools=[
                     "current_company_context",
                     "get_historic_data",
+                    "get_historic_data_using_sql",
                     "get_company_information",
                     "get_market_digest",
                     "get_analyst_price_targets",

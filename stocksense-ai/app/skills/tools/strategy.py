@@ -2,6 +2,7 @@ import json
 from typing import Any, Literal
 
 import polars as pl
+import polars.selectors as cs
 import toon_format
 from agno.exceptions import RetryAgentRun
 from agno.run import RunContext
@@ -17,6 +18,8 @@ from stocksense.strategy.catalog.registry import (
     filter_strategies,
     get_registry,
 )
+
+from .sql import verify_duckdb_sql_query_syntax, verify_table_name
 
 settings = get_settings()
 
@@ -330,6 +333,7 @@ class StockDBTools(Toolkit):
             self.get_income_statement,
             self.get_cash_flow,
             self.list_registered_datasets,
+            self.get_historic_data_using_sql,
         ]
         async_tools = [
             (self.list_exchanges, "list_exchange"),
@@ -725,7 +729,64 @@ class StockDBTools(Toolkit):
             },
             error_description="company ticker historic data",
         )
-        return toon_format.dumps(result)
+        data = pl.DataFrame(result)
+        data = data.with_columns(
+            [cs.float().round(2)],
+            date=pl.col("date").str.strptime(pl.Date, "%Y-%m-%dT%H:%M:%S"),
+        ).drop("ticker", "company")
+        return toon_format.dumps(data.to_dicts())
+
+    async def get_historic_data_using_sql(
+        self, run_context: RunContext, query: str, exchange: str | None = None
+    ) -> str:
+        """Get historic ticker OHLCV data based on provided DuckDB SQL query.
+        - Must use stockdb as table name
+        - Available columns: `date`, `ticker`, `company`, `open`, `high`, `low`, `close`, `volume`.
+        - Use this only when you deemed raw OHLCV data is necessary & other sources are insufficient.
+        - Avoid using this tool for large date range
+        - If the result contains `"_cached": true`, the record was already returned in this run.
+          Reuse that result rather than calling again.
+
+        Args:
+            query (str): The DuckDB SQL query to execute for retrieving historic data.
+
+        Returns:
+            str: The result of the SQL query in TOON format.
+        """
+        session_state = _ensure_session_state(run_context)
+        exchange = exchange or session_state.get(EXCHANGE_KEY)
+
+        # basic query verification
+        verify_duckdb_sql_query_syntax(query)
+        verify_table_name(query, table_name="stockdb")
+
+        response = await self._aclient.post(
+            "/bulk/ticker/query",
+            json={"exchange": exchange, "sql_query": query},
+        )
+        try:
+            response.raise_for_status()
+        except HTTPStatusError as e:
+            try:
+                err_detail = response.json()
+            except ValueError:
+                err_detail = response.text or str(e)
+            raise RetryAgentRun(
+                f"Failed to get historic data using SQL due to: {err_detail}"
+            ) from e
+        data = pl.DataFrame(response.json())
+        data = data.with_columns([cs.float().round(2)])
+        if "date" in data.columns:
+            data = data.with_columns(
+                date=pl.col("date").str.strptime(pl.Date, "%Y-%m-%dT%H:%M:%S")
+            )
+
+        # NOTE - restricting the query to only 300 rows for token efficiency
+        if data.height > 300:
+            raise RetryAgentRun(
+                "Query returned more than 300 rows. Please narrow your query to reduce the result size."
+            )
+        return toon_format.dumps(data.to_dicts())
 
     async def _get_company_data(
         self,

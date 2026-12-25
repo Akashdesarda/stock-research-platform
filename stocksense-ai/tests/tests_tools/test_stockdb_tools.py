@@ -1,4 +1,5 @@
 import json
+from unittest.mock import AsyncMock
 
 import pytest
 import pytest_asyncio
@@ -6,6 +7,7 @@ from agno.exceptions import RetryAgentRun
 from agno.run import RunContext
 from agno.session.agent import AgentSession
 from app.skills.tools.strategy import COMPANY_DATA_KEY, StockDBTools
+from httpx2 import Request, Response
 
 
 def context(state=None, run_id="run"):
@@ -222,6 +224,73 @@ async def test_get_historic_data(stockdb_tools):
 
     assert "TCS" in first
     assert "_cached: true" in second
+
+
+@pytest.mark.asyncio
+async def test_get_historic_data_using_sql(stockdb_tools):
+    query = (
+        "SELECT date, ticker, close, volume FROM stockdb "
+        "WHERE ticker = 'TCS' LIMIT 2"
+    )
+    response = Response(
+        200,
+        request=Request("POST", "http://test/api/bulk/ticker/query"),
+        json=[
+            {
+                "date": "2026-01-05T00:00:00",
+                "ticker": "TCS",
+                "close": 123.456,
+                "volume": 1000,
+            }
+        ],
+    )
+    stockdb_tools._aclient.post = AsyncMock(return_value=response)
+
+    result = await stockdb_tools.get_historic_data_using_sql(
+        context({"exchange": "nse"}),
+        query=query,
+    )
+
+    stockdb_tools._aclient.post.assert_awaited_once_with(
+        "/bulk/ticker/query",
+        json={"exchange": "nse", "sql_query": query},
+    )
+    assert "TCS" in result
+    assert "123.46" in result
+    assert "2026-01-05" in result
+
+
+@pytest.mark.asyncio
+async def test_get_historic_data_using_sql_rejects_wrong_table(stockdb_tools):
+    with pytest.raises(
+        RetryAgentRun,
+        match="Table name 'stockdb' not found",
+    ):
+        await stockdb_tools.get_historic_data_using_sql(
+            context({"exchange": "nse"}),
+            query="SELECT close FROM prices LIMIT 1",
+        )
+
+
+@pytest.mark.asyncio
+async def test_get_historic_data_using_sql_rejects_large_result(stockdb_tools):
+    query = "SELECT close FROM stockdb LIMIT 301"
+    rows = [{"close": float(index)} for index in range(301)]
+    response = Response(
+        200,
+        request=Request("POST", "http://test/api/bulk/ticker/query"),
+        json=rows,
+    )
+    stockdb_tools._aclient.post = AsyncMock(return_value=response)
+
+    with pytest.raises(
+        RetryAgentRun,
+        match="Query returned more than 300 rows",
+    ):
+        await stockdb_tools.get_historic_data_using_sql(
+            context({"exchange": "nse"}),
+            query=query,
+        )
 
 
 @pytest.mark.asyncio

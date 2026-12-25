@@ -8,14 +8,12 @@ from agno.workflow import (
     Workflow,
 )
 
-from app.agents._definitions import (
+from app.agents._definitions import build_agent
+from app.agents._schema import (
     DatasetSelection,
+    StrategyParamSelection,
     StrategySelection,
-    dataset_resolver,
-    strategy_param_resolver,
-    strategy_resolver,
 )
-from app.agents._schema import StrategyParamSelection
 from app.utils import async_sqlite_db
 from app.workflows._schema import StrategyApplyFinalDraft
 
@@ -23,6 +21,10 @@ from ._helpers import fail_step_output, step_content_check
 from ._schema import StrategyApplyLabel
 
 # SECTION - Strategy Apply
+dataset_resolver = build_agent("dataset-resolver")
+strategy_resolver = build_agent("strategy-resolver")
+strategy_param_resolver = build_agent("strategy-param-resolver")
+
 dataset_step = Step(
     name=StrategyApplyLabel.dataset.value,
     agent=dataset_resolver,

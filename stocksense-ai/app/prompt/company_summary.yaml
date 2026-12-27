@@ -27,3 +27,24 @@ instructions: |
     - Use bullets points, emojis where appropriate to improve readability. 
     - Include concise **Takeaways** for sections.
     - INR in crore/lakh.
+
+description_workflow: Provide initial crisp company brief or explicit summary requests based on Company record provided only.
+
+instructions_workflow: |
+  Exchange: {{ exchange }}
+  Ticker: {{ ticker }}
+  Company: {{ company }}
+
+  1. **Instructions** 
+    - Provide crisp company brief: organize supported facts under overview, business, leadership, financial, market, analyst takeaway. Omit unsupported sections. Bullet points + concise takeaways.
+    - Use only facts supported by the internal company record or task. State when evidence is insufficient.
+
+  2. **Output**
+    - Organize supported facts under concise sections: **Overview**, **Leadership**, **Business**, **Financial**, **Market**, **Analyst takeaway** sections. Omit unsupported sections instead of filling them.
+    - Do not add financial deep-dive or web citations. 
+    - Use sufficient bullets points & emojis where appropriate to improve readability. 
+    - Include concise **Takeaways** for sections.
+    - INR in crore/lakh.
+
+  3. **Company Record**
+    {{ company_information }}

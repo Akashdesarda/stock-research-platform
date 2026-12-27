@@ -8,6 +8,7 @@ class AgentFactoryInput(BaseModel):
 class TeamFactoryInput(BaseModel):
     leader_model: str | None = None
     member_model: str | None = None
+    additional_context: str | None = None
 
 
 class WorkflowFactoryInput(BaseModel):

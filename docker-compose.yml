@@ -25,6 +25,7 @@ services:
     environment:
       CONFIG_FILE: /shared/assets/config.toml
       DOCKER_CONTAINER: "true" # Explicit Docker environment flag
+      STOCKDB__DATA_BASE_PATH: "/shared/assets/stockdb"
       AI__AI_URL: "http://stocksense-ai"
     depends_on:
       init_snapshot:

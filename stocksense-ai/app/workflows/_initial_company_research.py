@@ -148,7 +148,7 @@ def build_initial_company_research_workflow(
     )
 
     return Workflow(
-        id="company-research",
+        id="initial-company-research",
         name=InitialCompanyResearchLabel.workflow.value,
         db=async_sqlite_db,
         steps=[

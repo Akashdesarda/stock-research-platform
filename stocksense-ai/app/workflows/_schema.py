@@ -45,5 +45,6 @@ class InitialCompanyResearchLabel(Enum):
     financial_health = "Financial Health"
     red_flags = "Red Flags"
     workflow = "Initial Company Research"
+    get_data = "Get Company Data"
     parallel = "Parallel Run"
     compile = "Compile Output"

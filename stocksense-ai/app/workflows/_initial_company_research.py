@@ -21,6 +21,23 @@ logger = logging.getLogger("stocksense")
 pm = PromptManager()
 
 
+# NOTE - Step executors are callable objects so workflow options remain available at run time.
+@dataclass
+class _GetCompanyDataStep:
+    exchange: str
+    ticker: str
+
+    async def __call__(self, step_input: StepInput) -> StepOutput:
+        try:
+            data = await get_company_data(self.exchange, self.ticker)
+            return StepOutput(content=data, success=True)
+        except Exception:
+            logger.error(
+                f"Failed to get company data for {self.exchange}:{self.ticker}",
+            )
+            return fail_step_output("Failed to get company data.")
+
+
 @dataclass
 class _RedFlagStep:
     options: InitialCompanyResearchFactoryInput
@@ -38,6 +55,7 @@ class _RedFlagStep:
             expected_type=str,
         )
         if not summary_output or not financial_health_output:
+            logger.error("Summary or financial health output is missing.")
             return fail_step_output("Summary or financial health output is missing.")
 
         # creating & running the red flag identification agent
@@ -89,61 +107,69 @@ async def output_compile_step(step_input: StepInput) -> StepOutput:
 def build_initial_company_research_workflow(
     options: InitialCompanyResearchFactoryInput,
 ) -> Workflow:
-    company_data = get_company_data(options.exchange, options.ticker)
+    def _build_agent_step(
+        agent_name: str, model: str | None, prompt_fields: dict[str, str]
+    ):
+        async def _execute(step_input: StepInput) -> StepOutput:
+            company_data = step_content_check(
+                step_input.get_step_output(InitialCompanyResearchLabel.get_data.value),
+                dict,
+            )
+            if company_data is None:
+                return fail_step_output(f"Company data is missing for {agent_name}.")
 
-    summary_agent = Agent(
-        name="summary",
-        model=resolve_model(
-            default_setting="company_research_member_model",
-            override=options.summary_model,
-        ),
-        description=pm.get_prompt("company_summary", "description_workflow"),
-        instructions=pm.get_prompt(
-            agent_name="company_summary",
-            prompt_key="instructions_workflow",
-            exchange=options.exchange,
-            ticker=options.ticker,
-            company=company_data["company_name"],
-            company_information=company_data["summary_info"],
-        ),
-        use_instruction_tags=True,
-        stream=False,
-        markdown=True,
-    )
-    financial_health_agent = Agent(
-        name="financial-health",
-        model=resolve_model(
-            default_setting="company_research_member_model",
-            override=options.financial_health_model,
-        ),
-        description=pm.get_prompt("company_financial_health", "description_workflow"),
-        instructions=pm.get_prompt(
-            agent_name="company_financial_health",
-            prompt_key="instructions_workflow",
-            exchange=options.exchange,
-            ticker=options.ticker,
-            company=company_data["company_name"],
-            company_information=company_data["financial_info"],
-            market_digest=company_data["market_digest"],
-            analyst_price_targets=company_data["analyst_price_targets"],
-            dividends=company_data["dividends"],
-            balance_sheet=company_data["balance_sheet"],
-            income_statement=company_data["income_statement"],
-            cash_flow=company_data["cash_flow"],
-        ),
-        use_instruction_tags=True,
-        stream=False,
-        markdown=True,
-    )
+            prompt_data = {
+                prompt_field: company_data[data_field]
+                for prompt_field, data_field in prompt_fields.items()
+            }
+            agent = Agent(
+                name=agent_name,
+                model=resolve_model(
+                    default_setting="company_research_member_model",
+                    override=model,
+                ),
+                description=pm.get_prompt(agent_name, "description_workflow"),
+                instructions=pm.get_prompt(
+                    agent_name=agent_name,
+                    prompt_key="instructions_workflow",
+                    exchange=options.exchange,
+                    ticker=options.ticker,
+                    company=company_data["company_name"],
+                    **prompt_data,
+                ),
+                use_instruction_tags=True,
+                stream=False,
+                markdown=True,
+            )
+            response = await agent.arun(f"Create the {agent_name} analysis.")
+            return StepOutput(content=response.content, success=bool(response.content))
+
+        return _execute
 
     summary_step = Step(
         name=InitialCompanyResearchLabel.summary.value,
-        agent=summary_agent,
+        executor=_build_agent_step(
+            "company_summary",
+            options.summary_model,
+            {"company_information": "summary_info"},
+        ),
         human_review=HumanReview(on_error=OnError.pause),
     )
     financial_health_step = Step(
         name=InitialCompanyResearchLabel.financial_health.value,
-        agent=financial_health_agent,
+        executor=_build_agent_step(
+            "company_financial_health",
+            options.financial_health_model,
+            {
+                "company_information": "financial_info",
+                "market_digest": "market_digest",
+                "analyst_price_targets": "analyst_price_targets",
+                "dividends": "dividends",
+                "balance_sheet": "balance_sheet",
+                "income_statement": "income_statement",
+                "cash_flow": "cash_flow",
+            },
+        ),
         human_review=HumanReview(on_error=OnError.pause),
     )
 
@@ -152,9 +178,14 @@ def build_initial_company_research_workflow(
         name=InitialCompanyResearchLabel.workflow.value,
         db=async_sqlite_db,
         steps=[
+            Step(
+                name=InitialCompanyResearchLabel.get_data.value,
+                executor=_GetCompanyDataStep(options.exchange, options.ticker),
+                human_review=HumanReview(on_error=OnError.pause),
+            ),
             Parallel(
-                summary_step,
-                financial_health_step,
+                summary_step,  # pyrefly: ignore [bad-argument-type]
+                financial_health_step,  # pyrefly: ignore [bad-argument-type]
                 name=InitialCompanyResearchLabel.parallel.value,
             ),
             Step(

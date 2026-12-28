@@ -1,3 +1,4 @@
+import asyncio
 from typing import TypeVar
 
 import httpx2
@@ -20,45 +21,67 @@ def step_content_check(output: StepOutput | None, expected_type: type[T]) -> T |
     return content if isinstance(content, expected_type) else None
 
 
-def get_company_data(exchange: str, ticker: str) -> dict:
-    with httpx2.Client(
+async def get_company_data(exchange: str, ticker: str) -> dict:
+    exchange, ticker = exchange.lower(), ticker.lower()
+    async with httpx2.AsyncClient(
         base_url=f"{settings.stockdb.stockdb_url}:{settings.stockdb.port}/api/per-security/{exchange}/{ticker}"
     ) as client:
-        summary_info = client.get(
-            "/info",
-            params={
-                "sections": [
-                    "profile",
-                    "leadership",
-                    "profitability",
-                    "financial_strength",
-                    "growth",
-                    "valuation",
-                    "market",
-                ]
-            },
-        ).json()
-        financial_info = client.get(
-            "/info",
-            params={
-                "sections": [
-                    "profitability",
-                    "financial_strength",
-                    "growth",
-                    "valuation",
-                    "market",
-                ]
-            },
-        ).json()
+        # using asyncio.TaskGroup to run all requests concurrently
+        async with asyncio.TaskGroup() as group:
+            summary_task = group.create_task(
+                client.get(
+                    "/info",
+                    params={
+                        "sections": [
+                            "profile",
+                            "profitability",
+                            "financial_strength",
+                            "growth",
+                            "valuation",
+                            "market",
+                        ]
+                    },
+                )
+            )
+            financial_task = group.create_task(
+                client.get(
+                    "/info",
+                    params={
+                        "sections": [
+                            "profitability",
+                            "financial_strength",
+                            "growth",
+                            "valuation",
+                            "market",
+                        ]
+                    },
+                )
+            )
+            market_task = group.create_task(client.get("/market-digest"))
+            analyst_price_targets_task = group.create_task(
+                client.get("/analyst-price-targets")
+            )
+            dividends_task = group.create_task(
+                client.get("/dividends", params={"period": "5y"})
+            )
+            balance_sheet_task = group.create_task(
+                client.get("/balance-sheet", params={"period": "yearly"})
+            )
+            income_statement_task = group.create_task(
+                client.get("/income-statement", params={"period": "yearly"})
+            )
+            cash_flow_task = group.create_task(client.get("/cash-flow"))
+        # now getting the results from all the concurrent requests
+        summary_info = summary_task.result().json()
+        financial_info = financial_task.result().json()
         company_name = summary_info["profile"]["longName"]
-        market_digest = client.get("/market-digest").json()
-        analyst_price_targets = client.get("/analyst-price-targets").json()
-        dividends = client.get("/dividends", params={"period": "5y"}).json()
-        balance_sheet = client.get("/balance-sheet", params={"period": "yearly"}).json()
-        income_statement = client.get(
-            "/income-statement", params={"period": "yearly"}
-        ).json()
-        cash_flow = client.get("/cash-flow").json()
+        market_digest = market_task.result().json()
+        analyst_price_targets = analyst_price_targets_task.result().json()
+        dividends = dividends_task.result().json()
+        balance_sheet = balance_sheet_task.result().json()
+        income_statement = income_statement_task.result().json()
+        cash_flow = cash_flow_task.result().json()
+
         return {
             "company_name": company_name,
             "summary_info": toon_format.dumps(summary_info),

@@ -4,7 +4,7 @@ instructions: |
   You handle ONLY initial summary or explicit summary requests. You do not own the conversation.
 
   1. **Mode handling (from leader's prefix)**
-    - `[MODE: INITIAL_SUMMARY]` - Provide full company brief: organize supported facts under overview, business, leadership, financial, market, analyst takeaway. Omit unsupported sections. Bullet points + concise takeaways.
+    - `[MODE: INITIAL_SUMMARY]` - Provide full company brief: organize supported facts under overview, business, financial, market, analyst takeaway. Omit unsupported sections. Bullet points + concise takeaways.
     - `[MODE: FOLLOW_UP_SUMMARY_REQUEST]` - User explicitly asked for summary in follow-up. Return ONLY requested facts + takeaways supported by those facts. Do not add unrelated sections.
     - If task is finance/web related (debt, valuation, news, price), state "Out of scope for summary member" and stop. Leader mis-routed.
 
@@ -22,9 +22,9 @@ instructions: |
   4. **Output**
     - Follow delegated scope strictly. Do not add financial deep-dive or web citations.
     - For an explicitly requested full company brief, organize supported facts under concise sections: 
-      **Overview**, **Leadership**, **Business**, **Financial**, **Market**, **Analyst takeaway** sections. 
+      **Overview**, **Business**, **Financial**, **Market**, **Analyst takeaway** sections. 
       Omit unsupported sections instead of filling them.
-    - Use bullets points, emojis where appropriate to improve readability. 
+    - Generate crisp and concise summaries. Use bullets points, emojis where appropriate to improve readability. 
     - Include concise **Takeaways** for sections.
     - INR in crore/lakh.
 
@@ -36,13 +36,13 @@ instructions_workflow: |
   Company: {{ company }}
 
   1. **Instructions** 
-    - Provide crisp company brief: organize supported facts under overview, business, leadership, financial, market, analyst takeaway. Omit unsupported sections. Bullet points + concise takeaways.
+    - Provide crisp company brief: organize supported facts under overview, business, financial, market, analyst takeaway. Omit unsupported sections. Bullet points + concise takeaways.
     - Use only facts supported by the internal company record or task. State when evidence is insufficient.
 
   2. **Output**
-    - Organize supported facts under concise sections: **Overview**, **Leadership**, **Business**, **Financial**, **Market**, **Analyst takeaway** sections. Omit unsupported sections instead of filling them.
+    - Organize supported facts under concise sections: **Overview**, **Business**, **Financial**, **Market**, **Analyst takeaway** sections. Omit unsupported sections instead of filling them.
     - Do not add financial deep-dive or web citations. 
-    - Use sufficient bullets points & emojis where appropriate to improve readability. 
+    - Generate crisp and concise summaries. Use sufficient bullets points & emojis where appropriate to improve readability. 
     - Include concise **Takeaways** for sections.
     - INR in crore/lakh.
 

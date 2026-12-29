@@ -1,6 +1,6 @@
 from agno.factory import RequestContext
 from agno.team import Team, TeamFactory
-from app.agents._definitions import build_agent
+from app.agents.definitions import build_agent
 from app.teams._spec import TEAM_SPECS
 from app.types import TeamFactoryInput
 from app.utils import async_sqlite_db, resolve_model
@@ -11,6 +11,7 @@ def build_team(
     *,
     leader_model_override: str | None = None,
     member_model_override: str | None = None,
+    additional_context: str | None = None,
 ) -> Team:
     spec = TEAM_SPECS[team_id]
 
@@ -39,6 +40,7 @@ def build_team(
         db=spec.db,
         tools=spec.tools(),
         output_schema=spec.output_schema,
+        additional_context=additional_context,
         **spec.options,
     )
 
@@ -52,6 +54,7 @@ def build_team_factory(team_id: str) -> TeamFactory:
             team_id,
             leader_model_override=options.leader_model if options else None,
             member_model_override=options.member_model if options else None,
+            additional_context=options.additional_context if options else None,
         )
 
     return TeamFactory(

@@ -4,11 +4,11 @@ from agno.client.os import AgentOSClient, SessionType
 from agno.os import AgentOS
 from agno.os.settings import AgnoAPISettings
 from agno.run import RunStatus
-from app.agents._definitions import AGENT_FACTORIES
+from app.agents.definitions import AGENT_FACTORIES
 from app.skills.knowledge import company_annual_reports_kb_ingest
-from app.teams._definitions import TEAM_FACTORIES
+from app.teams.definitions import TEAM_FACTORIES
 from app.utils import async_sqlite_db
-from app.workflows import ALL_WORKFLOWS
+from app.workflows.definitions import WORKFLOWS_FACTORIES
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from scalar_fastapi import get_scalar_api_reference
@@ -33,10 +33,10 @@ class SessionRenameRequest(BaseModel):
 
 agent_os = AgentOS(
     name="StockSense AI API",
-    version="0.5.1",
+    version="0.7.0",
     agents=AGENT_FACTORIES,
     teams=TEAM_FACTORIES,
-    workflows=ALL_WORKFLOWS,
+    workflows=WORKFLOWS_FACTORIES,
     knowledge=[company_annual_reports_kb_ingest],
     db=async_sqlite_db,
     tracing=True,

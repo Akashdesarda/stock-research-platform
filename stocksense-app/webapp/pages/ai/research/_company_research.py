@@ -27,10 +27,17 @@ def company_research_component() -> rx.Component:
                 ),
                 # Error callout (only when not actively generating)
                 rx.cond(
-                    (CompanyResearchState.agent_error != "")
+                    (
+                        (CompanyResearchState.agent_error != "")
+                        | (CompanyResearchState.workflow_error != "")
+                    )
                     & (CompanyResearchState.run_state != RunState.generating.value),
                     rx.callout(
-                        CompanyResearchState.agent_error,
+                        rx.cond(
+                            CompanyResearchState.workflow_error != "",
+                            CompanyResearchState.workflow_error,
+                            CompanyResearchState.agent_error,
+                        ),
                         icon="triangle_alert",
                         color_scheme="red",
                         width="100%",
@@ -58,7 +65,7 @@ def company_research_component() -> rx.Component:
             chat_input(
                 CompanyResearchState,
                 on_submit=CompanyResearchState.generate_answer,
-                on_cancel=CompanyResearchState.cancel_agent_run,
+                on_cancel=CompanyResearchState.cancel_research_run,
             ),
             rx.fragment(),
         ),

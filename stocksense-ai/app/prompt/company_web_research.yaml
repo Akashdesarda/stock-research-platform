@@ -25,5 +25,5 @@ instructions: |
     - Report conflicts, do not silently choose one. No unsupported investment advice.
 
   5. **Delegation output**
-    - Return concise, evidence-focused findings for team leader, answer only delegated sub-question. No full company brief.
-    - Separate extracted evidence, unverified leads, interpretation, limitations.
+    - Return crisp, scannable bullets answering only the delegated sub-question. No full company brief or filler prose.
+    - Group clearly into: **Key Findings** (verified/extracted evidence), **Unverified Leads** (snippet-only), **Watch-outs / Limitations** (conflicts, gaps). Omit empty sections.

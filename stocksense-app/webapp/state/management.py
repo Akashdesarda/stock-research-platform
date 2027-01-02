@@ -4,11 +4,10 @@ from pathlib import Path
 
 import reflex as rx
 from httpx2 import RequestError
-from stocksense.config import Settings, get_settings
+from stocksense.config import Settings
 
-from webapp.state.shared import CommonMixin
+from webapp.state.shared import CommonMixin, settings
 
-settings = get_settings()
 logger = logging.getLogger("stocksense")
 
 
@@ -124,7 +123,7 @@ class ConfigurationState(rx.State):
 
     @rx.event
     def load_from_settings(self) -> None:
-        current = get_settings()
+        current = settings
         self.common_base_url = current.common.base_url
         self.common_sqlite_path = current.common.sqlite_path
         self.common_qdrant_url = current.common.qdrant_url
@@ -149,9 +148,7 @@ class ConfigurationState(rx.State):
         self.ai_text_to_sql_model = current.ai.text_to_sql_model
         self.ai_strategy_selector_model = current.ai.strategy_selector_model
         self.ai_company_research_leader_model = current.ai.company_research_leader_model
-        self.ai_company_research_member_model = (
-            settings.ai.company_research_member_model
-        )
+        self.ai_company_research_member_model = current.ai.company_research_member_model
         self.ai_dataset_description_model = current.ai.dataset_description_model
         self.ai_session_title_model = current.ai.session_title_model
         self.ai_dataset_resolver_model = current.ai.dataset_resolver_model
@@ -203,17 +200,13 @@ class ConfigurationState(rx.State):
     @rx.event
     def apply_to_current_session(self) -> None:
         """Apply form values to runtime settings for the current session."""
-        global settings
-        settings = get_settings()
         self._apply_to_settings(settings)
         self.save_error = ""
 
     @rx.event
     def update_config_toml(self) -> None:
         """Persist the current form values to config.toml."""
-        global settings
         try:
-            settings = get_settings()
             self._apply_to_settings(settings)
             settings.save_as_toml()
             self.last_saved = datetime.now().isoformat(timespec="seconds")

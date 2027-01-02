@@ -208,6 +208,12 @@ def _ai_tab() -> rx.Component:
                 password=True,
             ),
             subsection_header("Models"),
+            rx.text(
+                "Applied model changes affect agent and team requests in this app "
+                "process. Workflows continue to use the AI service configuration.",
+                size="2",
+                color=rx.color("gray", 11),
+            ),
             _text_field(
                 "Text to SQL Model",
                 "ai_text_to_sql_model",

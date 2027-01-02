@@ -7,7 +7,6 @@ from typing import Any
 import polars as pl
 import reflex as rx
 from agno.run.agent import RunCompletedEvent, RunContentEvent
-from stocksense.config import get_settings
 from stocksense.strategy.catalog import (
     AnalysisDomainIndex,
     AnalysisDomainTypes,
@@ -22,12 +21,10 @@ from stocksense.strategy.catalog.registry import (
 )
 
 from webapp.state.playground._data import POLARS_AG_GRID_FILTER_MAP
-from webapp.state.shared import AgentRunMixin, ChatMixin, TickerSelectionMixin
+from webapp.state.shared import AgentRunMixin, ChatMixin, TickerSelectionMixin, settings
 from webapp.types import Message, RunState, TraceStep
 
 logger = logging.getLogger("stocksense")
-settings = get_settings()
-
 _NUMERIC_PARAM_TYPES = ("int", "float")
 
 
@@ -363,6 +360,7 @@ class StrategyAIState(ChatMixin, TickerSelectionMixin, AgentRunMixin, rx.State):
         await self.stream_agent_run(
             agent_id="strategy-selector",
             message=prompt,
+            factory_input={"model": settings.ai.strategy_selector_model},
             session_id=session_id,
             on_content=self._on_content,
             on_complete=self._on_answer_completed,

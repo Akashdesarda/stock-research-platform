@@ -464,8 +464,7 @@ class AgentRunMixin(rx.State, mixin=True):
         """Yield step outputs depth-first, including Parallel nested children."""
         for step in step_results or []:
             yield step
-            nested = cls._step_attr(step, "steps") or []
-            if nested:
+            if nested := cls._step_attr(step, "steps") or []:
                 yield from cls._iter_step_outputs(nested)
 
     def _workflow_failure_message(
@@ -506,9 +505,195 @@ class AgentRunMixin(rx.State, mixin=True):
                 continue
             failures.append(f"{step_name}: {detail}")
 
-        if not failures:
-            return summary
-        return f"{summary}\n" + "\n".join(failures)
+        return f"{summary}\n" + "\n".join(failures) if failures else summary
+
+    async def stream_workflow_run(
+        self,
+        on_content: Callable[
+            [
+                workflow_event.StepOutputEvent
+                | agent_event.RunContentEvent
+                | team_event.RunContentEvent
+            ],
+            Awaitable[None],
+        ]
+        | None = None,
+        on_complete: Callable[
+            [workflow_event.WorkflowCompletedEvent], Awaitable[None]
+        ]
+        | None = None,
+        on_event: Callable[
+            [
+                workflow_event.BaseWorkflowRunOutputEvent
+                | agent_event.BaseAgentRunEvent
+                | team_event.BaseTeamRunEvent
+            ],
+            Awaitable[None],
+        ]
+        | None = None,
+        manage_lifecycle: bool = True,
+        **kwargs,
+    ):
+        """Stream a workflow, including intermediate step and executor output.
+
+        Content callbacks receive individual step outputs or executor content
+        chunks, not necessarily the final workflow answer. Use on_complete for
+        the final output and on_event for other workflow or executor events.
+        Set manage_lifecycle=False when the caller already owns the busy window;
+        terminal states and errors are still recorded by this method.
+        """
+        workflow_id = kwargs["workflow_id"]
+        async with self:
+            if manage_lifecycle and self.run_state == RunState.generating.value:
+                return
+            self._active_workflow_id = workflow_id
+            self.workflow_run_id = ""
+            if manage_lifecycle:
+                self.run_state = RunState.generating.value
+                self.workflow_error = ""
+                self._reset_steps()
+                self._set_last_assistant_run_state(RunState.generating)
+            self._record_step(
+                TraceStep(name=f"Running workflow {workflow_id}", icon="workflow")
+            )
+
+        try:
+            completed = None
+            async for event in self.ai_client.run_workflow_stream(**kwargs):
+                # Nested workflows have their own run IDs and terminal events.
+                is_root = isinstance(
+                    event, workflow_event.BaseWorkflowRunOutputEvent
+                ) and (
+                    not event.parent_step_id
+                    and not event.nested_depth
+                    and (not event.workflow_id or event.workflow_id == workflow_id)
+                    and (
+                        not self.workflow_run_id
+                        or not event.run_id
+                        or event.run_id == self.workflow_run_id
+                    )
+                )
+                if (
+                    is_root
+                    and isinstance(event, workflow_event.WorkflowStartedEvent)
+                    and not self.workflow_run_id
+                ):
+                    async with self:
+                        self.workflow_run_id = event.run_id or ""
+                if on_event:
+                    await on_event(event)
+
+                if isinstance(
+                    event,
+                    (
+                        workflow_event.StepOutputEvent,
+                        agent_event.RunContentEvent,
+                        team_event.RunContentEvent,
+                    ),
+                ):
+                    if on_content:
+                        await on_content(event)
+                elif isinstance(event, workflow_event.StepStartedEvent):
+                    async with self:
+                        self._record_step(
+                            TraceStep(
+                                name=f"Running step {event.step_name or 'Unknown'}",
+                                icon="workflow",
+                            )
+                        )
+                elif isinstance(event, workflow_event.StepCompletedEvent):
+                    async with self:
+                        self._record_step(
+                            TraceStep(
+                                name=f"Step {event.step_name or 'Unknown'} completed",
+                                icon="circle_check_big",
+                            )
+                        )
+                elif isinstance(event, workflow_event.StepErrorEvent):
+                    async with self:
+                        self._record_step(
+                            TraceStep(
+                                name=f"Step {event.step_name or 'Unknown'} failed",
+                                icon="circle_x",
+                                detail=event.error or "",
+                                passed=False,
+                            )
+                        )
+                elif is_root and isinstance(
+                    event, workflow_event.WorkflowCompletedEvent
+                ):
+                    completed = event
+                elif is_root and isinstance(
+                    event, workflow_event.WorkflowCancelledEvent
+                ):
+                    async with self:
+                        self._record_step(
+                            TraceStep(
+                                name="Workflow cancelled",
+                                icon="circle_minus",
+                                detail=event.reason or event.content or "",
+                                passed=False,
+                            )
+                        )
+                        self.run_state = RunState.cancelled.value
+                        self._set_last_assistant_run_state(RunState.cancelled)
+                    return
+                elif is_root and isinstance(
+                    event,
+                    (
+                        workflow_event.WorkflowErrorEvent,
+                        workflow_event.WorkflowPausedEvent,
+                    ),
+                ):
+                    error = (
+                        event.error or "Workflow failed."
+                        if isinstance(event, workflow_event.WorkflowErrorEvent)
+                        else "Workflow paused and requires intervention."
+                    )
+                    async with self:
+                        self._record_step(
+                            TraceStep(
+                                name=f"Workflow {workflow_id} did not complete",
+                                icon="circle_x",
+                                detail=error,
+                                passed=False,
+                            )
+                        )
+                        self.workflow_error = error
+                        self.run_state = RunState.error.value
+                        self._set_last_assistant_run_state(RunState.error)
+                    return
+
+            if completed is None:
+                async with self:
+                    self.workflow_error = "Workflow ended without a completion event"
+                    self.run_state = RunState.error.value
+                    self._set_last_assistant_run_state(RunState.error)
+                return
+            if on_complete:
+                await on_complete(completed)
+            async with self:
+                self._record_step(
+                    TraceStep(
+                        name=f"Workflow {workflow_id} completed run", icon="workflow"
+                    )
+                )
+                self.run_state = RunState.completed.value
+                self._set_last_assistant_run_state(RunState.completed)
+        except Exception as e:
+            logger.exception("Workflow stream failed", exc_info=e)
+            async with self:
+                self._record_step(
+                    TraceStep(
+                        name=f"Workflow {workflow_id} failed to generate",
+                        icon="workflow",
+                        detail=str(e),
+                        passed=False,
+                    )
+                )
+                self.workflow_error = f"Failed to generate due to error: {e}."
+                self.run_state = RunState.error.value
+                self._set_last_assistant_run_state(RunState.error)
 
     async def stream_agent_run(
         self,
@@ -618,7 +803,10 @@ class AgentRunMixin(rx.State, mixin=True):
                         continue
                     if isinstance(
                         event,
-                        started_events + completed_events + cancelled_events + error_events,
+                        started_events
+                        + completed_events
+                        + cancelled_events
+                        + error_events,
                     ):
                         failed = isinstance(event, cancelled_events + error_events)
                         async with self:

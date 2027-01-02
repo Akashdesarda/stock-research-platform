@@ -8,18 +8,15 @@ import reflex as rx
 import reflex_enterprise as rxe
 from agno.run import agent
 from sqlglot import parse_one
-from stocksense.config import get_settings
 from stocksense.types import (
     DataInterval,
     DataPeriod,
 )
 
-from webapp.state.shared import AgentRunMixin, TickerSelectionMixin
+from webapp.state.shared import AgentRunMixin, TickerSelectionMixin, settings
 from webapp.types import RunState, TraceStep
 
 logger = logging.getLogger("stocksense")
-settings = get_settings()
-
 POLARS_AG_GRID_FILTER_MAP = {
     pl.Int64: rxe.ag_grid.filters.number,
     pl.Float64: rxe.ag_grid.filters.number,
@@ -245,6 +242,7 @@ class DataState(AgentRunMixin, TickerSelectionMixin, rx.State):
             await self.stream_agent_run(
                 agent_id="text-to-sql",
                 message=self.ai_prompt,
+                factory_input={"model": settings.ai.text_to_sql_model},
                 dependencies={
                     "exchange": self.selected_exchange,
                     "ticker": self.selected_ticker,
